@@ -1,0 +1,141 @@
+﻿// Offline-Pruefung von PoV Gem Rows gegen die echte PoV-DLL. Startet nichts vom Spiel.
+// Bauen und Aufruf: Tools\PoVGemRows\Build-PoVGemRows.ps1 -Test
+// Aufruf von Hand: GemRowsTest.exe <Plugin-DLL> <PoV-DLL> <Suchordner...>
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using HarmonyLib;
+using Senfdeckel.PoVGemRows;
+
+
+public static partial class GemRowsTest
+{
+    static readonly List<string> dirs = new List<string>();
+    internal const BindingFlags S = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    internal const BindingFlags I = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    static int bad, cases;
+    internal static Assembly pov;
+    internal static Harmony harmony;
+
+    static int Main(string[] args)
+    {
+        dirs.Add(Path.GetDirectoryName(Path.GetFullPath(args[0])));
+        for (int i = 1; i < args.Length; i++) dirs.Add(Directory.Exists(args[i]) ? args[i] : Path.GetDirectoryName(Path.GetFullPath(args[i])));
+        AppDomain.CurrentDomain.AssemblyResolve += Resolve;
+        try { return Body(args); }
+        catch (Exception e) { System.Console.WriteLine("  FALSCH Ausnahme: " + e); return 1; }
+    }
+
+    internal static void Ok(bool ok, string what) { cases++; if (!ok) bad++; System.Console.WriteLine((ok ? "  ok   " : "  FALSCH ") + what); }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static int Body(string[] args)
+    {
+        pov = Assembly.LoadFrom(args[1]);
+        PoVGemRowsPlugin.log = new BepInEx.Logging.ManualLogSource("test");
+        BepInEx.Logging.Logger.Listeners.Add(new ConsoleListener());
+        BepInEx.Logging.Logger.Sources.Add(PoVGemRowsPlugin.log);
+
+        System.Console.WriteLine("Aufgabe 1");
+        string missing = Pov.Bind();
+        Ok(missing == null, "Bind_FindsEverythingOnPov701" + (missing == null ? "" : ": fehlt " + missing));
+        if (missing != null) return Done();
+        harmony = new Harmony("test.povgemrows");
+        Offline.Prepare(harmony);
+        RowPatches.OfflineTest = true;
+        int n = -1; Exception ex = null;
+        try { n = RowPatches.Install(harmony, true); installed = n; } catch (Exception e) { ex = e; }
+        Ok(ex == null && PoVGemRowsPlugin.Dedicated, "Install_DedicatedSkipsRuntime" + (ex == null ? " (" + n + " Patches)" : ": " + ex));
+        if (ex != null) return Done();
+
+        RunMore();
+        return Done();
+    }
+
+    static partial void RunMore();
+
+    static int Done()
+    {
+        System.Console.WriteLine(cases + " Faelle, " + bad + " FALSCH");
+        return bad == 0 ? 0 : 1;
+    }
+
+    sealed class ConsoleListener : BepInEx.Logging.ILogListener
+    {
+        public void LogEvent(object sender, BepInEx.Logging.LogEventArgs e) { System.Console.WriteLine("    [log " + e.Level + "] " + e.Data); }
+        public void Dispose() { }
+    }
+
+    static Assembly Resolve(object s, ResolveEventArgs e)
+    {
+        string name = new AssemblyName(e.Name).Name + ".dll";
+        foreach (string d in dirs)
+        {
+            string hit = null;
+            try { foreach (string f in Directory.GetFiles(d, name, SearchOption.AllDirectories)) { hit = f; break; } }
+            catch (Exception) { }
+            if (hit != null) return Assembly.LoadFrom(hit);
+        }
+        return null;
+    }
+}
+
+// Ersatz fuer PoV-Teile, die ausserhalb des Spiels nicht laden (PassiveTree.Tunables). Nur im Test.
+static class Offline
+{
+    internal static void Prepare(Harmony h)
+    {
+        h.Patch(AccessTools.Method(Pov.GemDefType, "P", new[] { typeof(string) }), new HarmonyMethod(typeof(Offline).GetMethod("PPrefix", GemRowsTest.S)));
+        // Eitr-Reserve von Meta-Triggern und Auren braucht den Spielstand (Progress.Current): offline 0.
+        var zero = new HarmonyMethod(typeof(Offline).GetMethod("ZeroPrefix", GemRowsTest.S));
+        h.Patch(AccessTools.Method("PassiveTree.Gems.MetaEnergy:Reserve"), zero);
+        // Auren: PoVs erster Term (reserve-share x volles Eitr) aus den Test-Parametern; ohne den Parameter wie bisher 0.
+        h.Patch(AccessTools.Method(Pov.GemBoardType, "ReserveOf"), new HarmonyMethod(typeof(Offline).GetMethod("ReservePrefix", GemRowsTest.S)));
+        // Support-Werte rechnet PoV ueber den Gem-Katalog (laedt offline nicht): leere SupportMods.
+        h.Patch(AccessTools.Method(Pov.GemBoardType, "SupportOn"), new HarmonyMethod(typeof(Offline).GetMethod("NoModsPrefix", GemRowsTest.S)));
+        // GemCatalog laedt offline nicht (statischer Konstruktor, laeuft schon beim Patchen von Find): GemInstance.Parse
+        // liest offline die Test-Gems, sonst wie PoV (Id~Iid~Rank~Rev, unbekannte Id = null).
+        h.Patch(AccessTools.Method(Pov.GemInstanceType, "Parse", new[] { typeof(string) }), new HarmonyMethod(typeof(Offline).GetMethod("ParsePrefix", GemRowsTest.S)));
+    }
+
+    static bool NoModsPrefix(ref object __result) { __result = Activator.CreateInstance(AccessTools.TypeByName("PassiveTree.Gems.SupportMods"), true); return false; }
+
+    static bool ParsePrefix(string __0, ref object __result)
+    {
+        __result = null;
+        string[] p = __0 == null ? new string[0] : __0.Split('~');
+        object d;
+        int rank, rev = 0;
+        if (p.Length < 3 || !GemRowsTest.Defs.TryGetValue(p[0], out d) || !int.TryParse(p[2], out rank)) return false;
+        if (p.Length > 3) int.TryParse(p[3], out rev);
+        object gi = Activator.CreateInstance(Pov.GemInstanceType, true);
+        Pov.GemInstanceType.GetField("Def").SetValue(gi, d);
+        Pov.GemInstanceType.GetField("Iid").SetValue(gi, p[1]);
+        Pov.GemInstanceType.GetField("Rank").SetValue(gi, rank);
+        Pov.GemInstanceType.GetField("Rev").SetValue(gi, rev);
+        __result = gi;
+        return false;
+    }
+
+    static bool ZeroPrefix(ref float __result) { __result = 0f; return false; }
+
+    static bool ReservePrefix(object __0, float __2, ref float __result)
+    {
+        object def = __0.GetType().GetProperty("Def").GetValue(__0, null);
+        float share = 0f;
+        PPrefix(def, "reserve-share", ref share);
+        __result = share * Math.Max(0f, __2);
+        return false;
+    }
+
+    // GemDef.P liest sonst PassiveTree.Tunables (laedt offline nicht): Wert aus GemDef.Params, sonst 0.
+    static bool PPrefix(object __instance, string name, ref float __result)
+    {
+        var ps = (List<KeyValuePair<string, float>>)Pov.GemDefType.GetField("Params").GetValue(__instance);
+        __result = 0f;
+        foreach (var kv in ps) if (kv.Key == name) __result = kv.Value;
+        return false;
+    }
+}
