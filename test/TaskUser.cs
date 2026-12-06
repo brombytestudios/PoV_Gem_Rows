@@ -8,7 +8,7 @@ public static partial class GemRowsTest
     static void TaskUser()
     {
         System.Console.WriteLine("Nutzer-Entscheidungen");
-        object b = Pov.FreshBoard();
+        object b = OpenAll(Pov.FreshBoard());
         Pov.CellsOf(b)["r0s0"] = Inst("curse-armour");
         Pov.CellsOf(b)["r0s1"] = Inst("activate-hit");
         Pov.CellsOf(b)["r0s2"] = Inst("tech-curse-cast");

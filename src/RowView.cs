@@ -117,6 +117,22 @@ namespace Senfdeckel.PoVGemRows
                     if (Pov.IsOpen(state, id) && (!cells.Contains(id) || cells[id] == null)) res[id] = TargetFree;
                 }
             }
+            // 2.0.0: Aura-Bereich - Supports dort wirken auf jede Aura des Bereichs
+            bool auras = false;
+            for (int k = 0; k < Rows.AuraCount; k++)
+            {
+                string a = Rows.AuraId(k);
+                object inst = cells.Contains(a) ? cells[a] : null;
+                if (inst == null || !Pov.IsOpen(state, a) || !Pov.SupportsDef(supportDef, Pov.DefOf(inst))) continue;
+                res[a] = TargetMain;
+                auras = true;
+            }
+            if (auras)
+                for (int k = 0; k < Rows.AuraCount; k++)
+                {
+                    string id = Rows.AuraSupportId(k);
+                    if (Pov.IsOpen(state, id) && (!cells.Contains(id) || cells[id] == null)) res[id] = TargetFree;
+                }
             return res;
         }
     }

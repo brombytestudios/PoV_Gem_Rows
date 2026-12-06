@@ -42,7 +42,7 @@ public static partial class GemRowsTest
         GemStash full = FullStash();
         var sink = new TestSink { BagFree = 2, FailIid = GemStash.IidOfRaw(g2) };
         Migration.DeliverResult dr = Migration.DeliverGems(new List<string> { g1, g2, g3 }, full, true, new HashSet<string>(), sink);
-        Ok(dr.ToBag == 1 && dr.ToExtra == 1 && dr.Left.Count == 1 && dr.Left[0] == g2 && sink.Bag.Count == 1 && full.Slots[24] == g3,
+        Ok(dr.ToBag == 1 && dr.ToExtra == 1 && dr.Left.Count == 1 && dr.Left[0] == g2 && sink.Bag.Count == 1 && full.Slots[GemStash.Size] == g3,
             "Deliver_FailingGemStaysPending (Tasche " + dr.ToBag + ", Extra " + dr.ToExtra + ", offen " + dr.Left.Count + ")");
 
         // 1.0.1: nichts mehr auf den Boden. Gem-Inventar und Tasche voll: Extra-Reihen im Gem-Inventar.
@@ -50,7 +50,7 @@ public static partial class GemRowsTest
         var sink2 = new TestSink { BagFree = 0 };
         Migration.DeliverResult dr2 = Migration.DeliverGems(new List<string> { g1, g2, g3, "unbekannt~0123456789abcdef~1~0" }, full2, true,
                                                             new HashSet<string>(), sink2);
-        Ok(dr2.ToExtra == 4 && dr2.Left.Count == 0 && full2.Count == 30 && full2.Slots[27] != "" && sink2.Queued.Count == 0,
+        Ok(dr2.ToExtra == 4 && dr2.Left.Count == 0 && full2.Count == GemStash.Size + GemStash.RowSize && full2.Slots[GemStash.Size + 3] != "" && sink2.Queued.Count == 0,
             "Deliver_NoGround_ExtraSlots (" + dr2.ToExtra + ", Plaetze " + full2.Count + ")");
 
         // gemrows_empty (Gem-Inventar aus): was nicht in die Tasche passt, geht in PoVs Liefer-Warteschlange (PoV liefert

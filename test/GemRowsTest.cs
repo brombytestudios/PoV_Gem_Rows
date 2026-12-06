@@ -34,6 +34,9 @@ public static partial class GemRowsTest
     static int Body(string[] args)
     {
         pov = Assembly.LoadFrom(args[1]);
+        argPov = args[1];
+        argManaged = args.Length > 3 ? args[3] : null;
+        argCore = args.Length > 2 ? args[2] : null;
         PoVGemRowsPlugin.log = new BepInEx.Logging.ManualLogSource("test");
         BepInEx.Logging.Logger.Listeners.Add(new ConsoleListener());
         BepInEx.Logging.Logger.Sources.Add(PoVGemRowsPlugin.log);

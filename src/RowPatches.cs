@@ -1,4 +1,4 @@
-﻿// PoV Gem Rows: legt alle Harmony-Patches an. Jede Aufgabe des Bauplans haengt ihre Patches hier ein.
+// PoV Gem Rows: legt alle Harmony-Patches an. Jede Aufgabe des Bauplans haengt ihre Patches hier ein.
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -21,9 +21,11 @@ namespace Senfdeckel.PoVGemRows
             int n = 0;
             n += Rows.Install(h);
             n += RowRules.Install(h);
+            n += AuraCost.Install(h);
             n += Migration.Install(h);
             n += DpsMeter.Install(h);
             n += RowPanel.Install(h);
+            n += ChestDraw.Install(h);
             return n;
         }
 

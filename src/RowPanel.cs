@@ -1,10 +1,12 @@
 // PoV Gem Rows: PoVs Gem-Fenster (GemBoardPanel) als Reihen-Fenster (Entwurf Abschnitt 5).
 // PoV baut das Fenster wie immer (Kopf, Holz, Sechsecke fuer GemBoard.Cells = Reihen-Zellen). Danach:
-// - Build-Postfix: 24 Gem-Inventar-Plaetze als eigene HexView (Zellen gstash:0..23, auch in `hexes`, damit die
+// - Build-Postfix: 32 Gem-Inventar-Plaetze als eigene HexView (Zellen gstash:0..31, auch in `hexes`, damit die
 //   SeneaL-Bridge sie mit dem Gamepad findet), je Reihe Nummer, Status und DPS, Ueberschrift des Gem-Inventars.
-// - Layout-Postfix: alles neu anordnen (Ablage verliehener Gems oben, 10 Reihen, Gem-Inventar 4 x 6 darunter; seit 1.0.1
+// - Layout-Postfix: alles neu anordnen (Ablage verliehener Gems oben, 10 Reihen, Gem-Inventar darunter, seit 1.0.5 als Raster
+//   8 x 4 mit quadratischen Plaetzen in Inventargroesse; seit 1.0.1
 //   mit voruebergehenden Extra-Reihen, StashViews legt deren Plaetze an und raeumt sie wieder ab). Seit 1.0.2 ist das
 //   Board-Rechteck kompakt und hoechstens bildschirmhoch (RowLayout): die SeneaL-Bridge setzt die Fenstergroesse aus ihm.
+//   Seit 1.0.5 haengt diese Groesse nur an festen Werten, und Gem Rows belegt Window.W/H der Bridge vor (feste Groesse ab Bild 0).
 // - Refresh-Postfix: Status, DPS, Schloesser; aendert sich die Zahl der Gem-Inventar-Plaetze, neu anordnen.
 // - BoardState.At/IsOpen fuer gstash:-Zellen liefern das Gem des Gem-Inventars: so zeigen PoVs HexView.Show/Tip,
 //   Ziehen und Tooltip die Plaetze ohne eigenen Zeichen-Code. Ins Board kommen gstash:-Zellen nie (RowRules.Check).
@@ -108,19 +110,79 @@ namespace Senfdeckel.PoVGemRows
             public TMP_Text StashCaption, Total;
             public int ArrangedStash = -1;   // Zahl der Gem-Inventar-Plaetze bei der letzten Anordnung (Extra-Reihen, 1.0.1)
             public Color Body = Color.white, Accent = new Color(1f, 0.8f, 0.4f);
+            // 2.0.0: Freischalt-Leiste (0-5 Support-Spalten 1-6, 6-9 Ring-Zellen 3-6) und Aura-Bereich
+            public readonly BarIcon[] Bar = new BarIcon[BarCount];
+            public TMP_Text AuraCaption, AuraStatus, AuraNote;
+            public RectTransform AuraBox;
+            // 2.0.4 (Entwurf A): "Auras"/"Supports" links im Aura-Bereich, Kosten-Fenster, letzte Anordnung
+            public TMP_Text AuraLabel, SupportLabel;
+            public CostWin Cost;
+            public RowBox Box;
+            public bool HasBox;
+            public float BarSeen = -1f;
         }
+
+        /// <summary>2.0.4: Haken (zwei Balken, keine Schrift noetig), Kreuz oder PoVs Schloss.</summary>
+        class Glyph
+        {
+            public RectTransform Rt;
+            public Image A, B, Lock;
+            public float Side = 12f;
+        }
+        const int GlyphCheck = 0, GlyphLock = 1, GlyphCross = 2;
+
+        /// <summary>2.0.4 (Entwurf A): Kosten-Fenster unter der Leiste - Titel, je Posten Bild, Name, Bestand / Bedarf und Haken
+        /// oder Kreuz, Hinweis, Unlock-Knopf.</summary>
+        class CostWin
+        {
+            public GameObject Go;
+            public RectTransform Rt, Frame, ButtonRt;
+            public TMP_Text Title, Note, ButtonLabel;
+            public Button Button;
+            public readonly CostRow[] Rows = new CostRow[CostRowsMax];
+            public Step? Step;
+            public int Lines;
+        }
+        class CostRow
+        {
+            public Image Icon;
+            public TMP_Text Name, Value;
+            public Glyph Tick;
+        }
+        const int CostRowsMax = 7;
+
+        // 2.0.2 (Spieltest 2.0.1, 05.12.): PoVs Beschriftungsart Accent (3) kopiert unter SeneaL Schrift und Material eines
+        // Textes, der dort nicht sichtbar rendert - "Auras" und "Gem inventory" fehlten in beiden Screenshots. Name (1) wie
+        // "Total DPS" ist sichtbar und ebenfalls golden.
+        const int CaptionKind = 1;
+
+        const int BarCount = 10;
+
+        /// <summary>Symbol der Freischalt-Leiste: Feld mit Rahmen wie ein Taschenplatz (2.0.1, hellt beim Zeigen auf), darin das
+        /// Bild (Brand bzw. Ring), Strich unten (gruen offen, gold bezahlbar, sonst dunkel), bei Ringen die Nummer.</summary>
+        class BarIcon
+        {
+            public Step Step;
+            public RectTransform Rt;
+            public Image Frame, Icon;
+            public Glyph Mark;   // 2.0.4: Haken oder Schloss (bis 2.0.3 Farbstrich)
+            public TMP_Text Badge;
+            public UITooltip Tip;
+        }
+
+        static Step BarStep(int i) { return i < 6 ? Unlocks.ColumnStep(i + 1) : Step.Ring3 + (i - 6); }
 
         static readonly ConditionalWeakTable<object, Ui> uis = new ConditionalWeakTable<object, Ui>();
 
         static FieldInfo fRoot, fBoard, fBoardBox, fLinks, fBudget, fHexes, fHomes, fHomeCaption, fHomeFont, fHexR, fHexGap,
-            fSeen, fBoxBottom, fBoxLeft, fBoxWidth, fBoardTopY, fUnlockMode, fGui, fCurrent, fHexCell, fHexRank;
+            fSeen, fBoxBottom, fBoxLeft, fBoxWidth, fBoardTopY, fUnlockMode, fGui, fCurrent, fHexCell, fHexRank, fHexTip;
         static MethodInfo mLabel, mBagSide, mHexPlace, mHexInit;
         static Type kindType;
 
         const float Sqrt3 = 1.732051f;
 
         // ---- Anzeige-Teile fuer Leuchten und Ziele (1.0.3), optional: fehlt eines, bleibt nur das Leuchten weg ----
-        static FieldInfo fHover, fHexRim;
+        static FieldInfo fHover, fHexRim, fHexFill;
         static MethodInfo mFillSprite;
         static bool viewBound;
 
@@ -130,6 +192,7 @@ namespace Senfdeckel.PoVGemRows
             viewBound = true;
             fHover = Pov.PanelType == null ? null : AccessTools.Field(Pov.PanelType, "hover");
             fHexRim = Pov.HexViewType == null ? null : AccessTools.Field(Pov.HexViewType, "rim");
+            fHexFill = Pov.HexViewType == null ? null : AccessTools.Field(Pov.HexViewType, "fill");
             mFillSprite = Pov.PanelType == null ? null : AccessTools.PropertyGetter(Pov.PanelType, "Fill");
         }
 
@@ -140,6 +203,7 @@ namespace Senfdeckel.PoVGemRows
             var miss = new List<string>();
             if (fHover == null || fHover.FieldType != typeof(string)) miss.Add("GemBoardPanel.hover");
             if (fHexRim == null || fHexRim.FieldType != typeof(Image)) miss.Add("HexView.rim");
+            if (fHexFill == null || fHexFill.FieldType != typeof(Image)) miss.Add("HexView.fill");
             if (mFillSprite == null || mFillSprite.ReturnType != typeof(Sprite)) miss.Add("GemBoardPanel.Fill");
             if (!PovUi.CanSeeDragging()) miss.Add("HexView.Dragging");
             return miss.Count == 0 ? null : string.Join(", ", miss.ToArray());
@@ -156,7 +220,7 @@ namespace Senfdeckel.PoVGemRows
             fHomeFont = F(P, "homeFont", miss); fHexR = F(P, "hexR", miss); fHexGap = F(P, "hexGap", miss); fSeen = F(P, "seenChanges", miss);
             fBoxBottom = F(P, "boxBottom", miss); fBoxLeft = F(P, "boxLeft", miss); fBoxWidth = F(P, "boxWidth", miss);
             fBoardTopY = F(P, "boardTopY", miss); fUnlockMode = F(P, "UnlockMode", miss); fGui = F(P, "gui", miss); fCurrent = F(P, "Current", miss);
-            fHexCell = F(H, "Cell", miss); fHexRank = F(H, "rank", miss);
+            fHexCell = F(H, "Cell", miss); fHexRank = F(H, "rank", miss); fHexTip = F(H, "tip", miss);
             mLabel = Pov.M(P, "Label"); mBagSide = Pov.M(P, "BagIconSide"); mHexPlace = Pov.M(H, "Place"); mHexInit = Pov.M(H, "Init");
             if (mLabel == null) miss.Add("GemBoardPanel.Label"); else kindType = mLabel.GetParameters()[8].ParameterType;
             if (mBagSide == null) miss.Add("GemBoardPanel.BagIconSide");
@@ -173,14 +237,14 @@ namespace Senfdeckel.PoVGemRows
                 Pov.M(Pov.PanelType, "Build"), Pov.M(Pov.PanelType, "Layout"), Pov.M(Pov.PanelType, "Refresh"),
                 Pov.M(Pov.PanelType, "Click"), Pov.M(Pov.PanelType, "Dropped"), Pov.M(Pov.HexViewType, "Show"),
                 Pov.M(Pov.BoardStateType, "At", new[] { typeof(string) }), Pov.M(Pov.BoardStateType, "IsOpen", new[] { typeof(string) }),
-                Pov.M(Pov.GemPlayerType, "QuickPlace"),
+                Pov.M(Pov.GemPlayerType, "QuickPlace"), Pov.M(Pov.HexViewType, "Tip"),
             };
         }
 
         public static int Install(Harmony h)
         {
             BindPanel();
-            string[] patches = { "BuildPostfix", "LayoutPostfix", "RefreshPostfix", "ClickPrefix", "DroppedPrefix", "ShowPostfix", "AtPrefix", "IsOpenPrefix", "QuickPlacePrefix" };
+            string[] patches = { "BuildPostfix", "LayoutPostfix", "RefreshPostfix", "ClickPrefix", "DroppedPrefix", "ShowPostfix", "AtPrefix", "IsOpenPrefix", "QuickPlacePrefix", "TipPostfix" };
             List<MethodBase> targets = Targets();
             int n = 0;
             for (int i = 0; i < targets.Count; i++)
@@ -286,12 +350,464 @@ namespace Senfdeckel.PoVGemRows
                         ui.DpsTip[r] = tt;
                     }
                 }
-                ui.StashCaption = Label(__instance, board, Pov.L("gemrows.stash", "Gem inventory"), 13f, TextAlignmentOptions.Center, 3);
+                ui.StashCaption = Label(__instance, board, Pov.L("gemrows.stash", "Gem inventory"), 13f, TextAlignmentOptions.Center, CaptionKind);
+                ui.StashCaption.richText = true;
+                ui.StashCaption.overflowMode = TextOverflowModes.Overflow;   // 2.0.3: Truncate blendete die Zeile aus, wenn sie nicht in die Hoehe passte
                 ui.Total = Label(__instance, board, "", 13f, TextAlignmentOptions.Center, 1);
+                // 2.0.0: Aura-Bereich (Ueberschrift, Zustand rechts der Auren, Hinweis rechts der Supports, eigener Rahmen)
+                ui.AuraCaption = Label(__instance, board, "", 13f, TextAlignmentOptions.Left, CaptionKind);
+                ui.AuraCaption.richText = true;
+                ui.AuraCaption.overflowMode = TextOverflowModes.Overflow;
+                ui.AuraStatus = Label(__instance, board, "", 12f, TextAlignmentOptions.Left, 2);
+                ui.AuraStatus.richText = true;
+                ui.AuraNote = Label(__instance, board, Pov.L("gemrows.aura.note", "Supports here work on every aura here"), 11f, TextAlignmentOptions.Left, 2);
+                var frame = fBoardBox.GetValue(__instance) as RectTransform;
+                if (frame != null)
+                {
+                    // 2.0.1 (Spieltest, Befund 1): am Board, nicht an der PoV-Wurzel - die Bridge skaliert nur board, boardBox
+                    // und links (ScaleBoard); ganz hinten, damit Sechsecke und Texte darueber liegen
+                    GameObject copy = UnityEngine.Object.Instantiate(frame.gameObject, board, false);
+                    copy.name = "PoVGemRows AuraBox";
+                    copy.transform.SetAsFirstSibling();
+                    foreach (Graphic g in copy.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+                    ui.AuraBox = (RectTransform)copy.transform;
+                }
+                // 2.0.4 (Entwurf A): "Auras"/"Supports" links vor den Spalten (schrumpft bei kleinen Zellen)
+                ui.AuraLabel = SideLabel(__instance, board, Pov.L("gemrows.aura.label", "Auras"));
+                ui.SupportLabel = SideLabel(__instance, board, Pov.L("gemrows.aura.supports", "Supports"));
+                for (int i = 0; i < BarCount; i++) ui.Bar[i] = MakeBarIcon(__instance, board, BarStep(i), tipSource, i >= 6 ? (i - 3).ToString() : null, ui);
+                ui.Cost = MakeCost(__instance, board, ui);   // zuletzt: liegt ueber allem
                 uis.Remove(__instance);
                 uis.Add(__instance, ui);
             }
             catch (Exception e) { PoVGemRowsPlugin.log.LogError("Gem-Fenster (Aufbau): " + e); }
+        }
+
+        // ---- Freischalt-Leiste (2.0.0) ----
+
+        static readonly Color MarkOpen = new Color(0.45f, 0.85f, 0.45f), MarkLocked = new Color(0.85f, 0.52f, 0.25f, 0.95f),
+            MarkMissing = new Color(1f, 0.48f, 0.42f), Selected = new Color(1f, 0.86f, 0.5f);
+
+        static BarIcon MakeBarIcon(object panel, RectTransform board, Step s, GameObject tipSource, string badge, Ui ui)
+        {
+            var go = new GameObject("PoVGemRows Unlock " + s, typeof(RectTransform));
+            go.layer = board.gameObject.layer;
+            go.transform.SetParent(board, false);
+            var bi = new BarIcon { Step = s, Rt = (RectTransform)go.transform };
+            // 2.0.1 (Spieltest, Befund 2): Rahmen wie ein Platz im Gem-Inventar, damit man sieht, dass man klicken kann
+            bi.Frame = go.AddComponent<Image>();
+            Sprite sp;
+            Color col;
+            SlotLook(panel, out sp, out col);
+            bi.Frame.sprite = sp;
+            bi.Frame.type = sp != null && sp.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            bi.Frame.color = Color.white;   // die Farbe kommt aus der Tonung des Buttons (normal = Platzfarbe)
+            bi.Frame.raycastTarget = true;
+            var icon = new GameObject("Icon", typeof(RectTransform));
+            icon.layer = go.layer;
+            icon.transform.SetParent(go.transform, false);
+            bi.Icon = icon.AddComponent<Image>();
+            bi.Icon.preserveAspect = true;
+            bi.Icon.raycastTarget = false;
+            var button = go.AddComponent<Button>();
+            button.targetGraphic = bi.Frame;
+            button.transition = Selectable.Transition.ColorTint;   // beim Zeigen golden aufhellen
+            ColorBlock cb = button.colors;
+            Color gold = new Color(0.95f, 0.75f, 0.35f, Mathf.Max(col.a, 0.85f));
+            cb.normalColor = col;
+            cb.highlightedColor = Color.Lerp(col, gold, 0.55f);
+            cb.pressedColor = Color.Lerp(col, gold, 0.35f);
+            cb.selectedColor = col;
+            cb.disabledColor = col;
+            cb.colorMultiplier = 1f;
+            cb.fadeDuration = 0.08f;
+            button.colors = cb;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };   // Gamepad: Ringe und Spalten nur per Maus (Ruling)
+            button.onClick.AddListener(delegate { OnStep(ui, s); });   // 2.0.4: Kosten-Fenster (Entwurf A)
+            if (tipSource != null)
+            {
+                bi.Tip = go.AddComponent<UITooltip>();
+                bi.Tip.m_tooltipPrefab = tipSource;
+            }
+            bi.Mark = MakeGlyph(go.transform);
+            if (badge != null)
+            {
+                bi.Badge = Label(panel, go.transform, badge, 10f, TextAlignmentOptions.TopRight, 1);   // 2.0.4: oben rechts, unten sitzt die Marke
+                bi.Badge.fontStyle = FontStyles.Bold;
+            }
+            return bi;
+        }
+
+        static void PlaceBar(Ui ui, RowBox b)
+        {
+            float slot = RowLayout.BarSlotSide(b), side = RowLayout.BarIconSide(b), y = RowLayout.BarIconY(b), pad = (slot - side) / 2f, ms = RowLayout.BarMarkSide(b);
+            for (int i = 0; i < BarCount; i++)
+            {
+                BarIcon bi = ui.Bar[i];
+                if (bi == null) continue;
+                float x = i < 6 ? RowLayout.BrandX(b, i + 1) : RowLayout.RingX(b, i - 6);
+                Put(bi.Rt, x - slot / 2f, y - slot / 2f, slot, slot);
+                Put(bi.Icon.rectTransform, pad, pad, side, side);
+                // 2.0.4 (Entwurf A): Haken bzw. Schloss mittig auf der Unterkante des Felds, Ring-Nummer oben rechts
+                Put(bi.Mark.Rt, slot / 2f - ms / 2f, slot - ms / 2f, ms, ms);
+                bi.Mark.Side = ms;
+                if (bi.Badge != null) Put(bi.Badge.rectTransform, 0f, 0f, slot - 2f, slot * 0.55f);
+            }
+        }
+
+        static float barForced;
+        static void ForceBar() { barForced = 1f; Touch(); }
+
+        /// <summary>Bild, Farbe, Strich und Tooltip der Leiste; hoechstens zweimal je Sekunde (zaehlt Items in der Tasche).</summary>
+        static void RefreshBar(Ui ui, Player p)
+        {
+            if (p == null) return;
+            float now = Time.unscaledTime;
+            if (barForced == 0f && ui.BarSeen >= 0f && now - ui.BarSeen < 0.5f) return;
+            ui.BarSeen = now;
+            barForced = 0f;
+            UnlockState u = Unlocks.Of(p);
+            int level = Pov.CharacterLevel();
+            for (int i = 0; i < BarCount; i++)
+            {
+                BarIcon bi = ui.Bar[i];
+                if (bi == null) continue;
+                if (bi.Icon.sprite == null)
+                {
+                    Sprite sp = i >= 6 ? UnlockShop.Icon("PT_RingIron") : null;
+                    bi.Icon.sprite = sp ?? UnlockShop.Icon(UnlockDefaults.Brand(bi.Step));
+                }
+                bool open = u.Has(bi.Step);
+                List<string> miss;
+                bool payable = !open && UnlockShop.Block(u, UnlockConfig.CostOf(bi.Step), k => UnlockShop.Have(p, k), level, out miss) == null;
+                bi.Icon.color = open ? Color.white : payable ? new Color(1f, 1f, 1f, 0.9f) : new Color(0.55f, 0.55f, 0.55f, 0.55f);
+                int mk = UnlockShop.MarkOf(open, payable);   // 2.0.4 (Entwurf A): Haken offen, Schloss zu (gold = bezahlbar)
+                ShowGlyph(bi.Mark, mk == UnlockShop.MarkCheck ? GlyphCheck : GlyphLock, mk == UnlockShop.MarkCheck ? MarkOpen : mk == UnlockShop.MarkLockReady ? ui.Accent : MarkLocked);
+                bi.Frame.color = ui.Cost != null && ui.Cost.Step.HasValue && ui.Cost.Step.Value == bi.Step ? Selected : Color.white;
+                if (bi.Badge != null) bi.Badge.color = open ? MarkOpen : ui.Body;
+                if (bi.Tip != null)
+                {
+                    string topic, text;
+                    UnlockShop.Tip(p, bi.Step, out topic, out text);
+                    bi.Tip.Set(topic, text, null, Vector2.zero);
+                }
+            }
+            RefreshCost(ui, p);
+        }
+
+        // ---- 2.0.4 (Entwurf A): Haken/Schloss und Kosten-Fenster ----
+
+        static Image GlyphBar(Transform parent, string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.layer = parent.gameObject.layer;
+            go.transform.SetParent(parent, false);
+            Image img = go.AddComponent<Image>();   // ohne Sprite: gefuelltes Rechteck, gefaerbt
+            img.raycastTarget = false;
+            return img;
+        }
+
+        static Glyph MakeGlyph(Transform parent)
+        {
+            var go = new GameObject("PoVGemRows Mark", typeof(RectTransform));
+            go.layer = parent.gameObject.layer;
+            go.transform.SetParent(parent, false);
+            var g = new Glyph { Rt = (RectTransform)go.transform };
+            g.A = GlyphBar(go.transform, "A");
+            g.B = GlyphBar(go.transform, "B");
+            g.Lock = GlyphBar(go.transform, "Lock");
+            g.Lock.preserveAspect = true;
+            return g;
+        }
+
+        /// <summary>Balken mit Mitte (cx, cy) als Anteil der Seite (y nach unten), Laenge als Anteil, Winkel in Grad.</summary>
+        static void PlaceGlyphBar(Image img, float side, float cx, float cy, float len, float angle)
+        {
+            RectTransform rt = img.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(cx * side, -cy * side);
+            rt.sizeDelta = new Vector2(len * side, Mathf.Max(1.5f, 0.17f * side));
+            rt.localEulerAngles = new Vector3(0f, 0f, angle);
+        }
+
+        static Sprite lockSprite;
+        static int lockTries;
+        /// <summary>PoVs Schloss der gesperrten Zellen (GemBoardPanel.LockGlyph), sonst UiKit.Padlock; null = keins.</summary>
+        static Sprite LockSprite()
+        {
+            if (lockSprite != null || lockTries >= 3) return lockSprite;   // hoechstens drei Versuche (PoV legt es spaet an)
+            lockTries++;
+            foreach (string[] src in new[] { new[] { "PassiveTree.Gems.GemBoardPanel", "LockGlyph" }, new[] { "PassiveTree.UI.UiKit", "Padlock" } })
+            {
+                try
+                {
+                    Type t = AccessTools.TypeByName(src[0]);
+                    MethodInfo m = t == null ? null : AccessTools.PropertyGetter(t, src[1]);
+                    lockSprite = m == null ? null : m.Invoke(null, null) as Sprite;
+                }
+                catch (Exception e) { PoVGemRowsPlugin.log.LogWarning("Schloss-Bild (" + src[0] + "): " + e.Message); }
+                if (lockSprite != null) break;
+            }
+            return lockSprite;
+        }
+
+        /// <summary>Haken, Kreuz oder Schloss (ohne PoVs Schloss-Bild: ein kurzer Strich).</summary>
+        static void ShowGlyph(Glyph g, int kind, Color c)
+        {
+            if (g == null) return;
+            float s = g.Side;
+            Sprite lk = kind == GlyphLock ? LockSprite() : null;
+            bool lockImg = kind == GlyphLock && lk != null;
+            g.Lock.gameObject.SetActive(lockImg);
+            g.A.gameObject.SetActive(!lockImg);
+            g.B.gameObject.SetActive(kind == GlyphCheck || kind == GlyphCross);
+            g.A.color = g.B.color = g.Lock.color = c;
+            if (lockImg)
+            {
+                g.Lock.sprite = lk;
+                RectTransform rt = g.Lock.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+                rt.pivot = new Vector2(0f, 1f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(s, s);
+                rt.localEulerAngles = Vector3.zero;
+            }
+            else if (kind == GlyphCheck)
+            {
+                PlaceGlyphBar(g.A, s, 0.26f, 0.64f, 0.40f, -45f);
+                PlaceGlyphBar(g.B, s, 0.65f, 0.50f, 0.75f, 48f);
+            }
+            else if (kind == GlyphCross)
+            {
+                PlaceGlyphBar(g.A, s, 0.5f, 0.5f, 0.8f, 45f);
+                PlaceGlyphBar(g.B, s, 0.5f, 0.5f, 0.8f, -45f);
+            }
+            else PlaceGlyphBar(g.A, s, 0.5f, 0.5f, 0.7f, 0f);
+        }
+
+        static TMP_Text SideLabel(object panel, Transform parent, string text)
+        {
+            TMP_Text t = Label(panel, parent, text, 11f, TextAlignmentOptions.Right, 2);
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 7f;
+            t.fontSizeMax = 11f;
+            return t;
+        }
+
+        static CostWin MakeCost(object panel, RectTransform board, Ui ui)
+        {
+            var go = new GameObject("PoVGemRows Cost", typeof(RectTransform));
+            go.layer = board.gameObject.layer;
+            go.transform.SetParent(board, false);
+            var cw = new CostWin { Go = go, Rt = (RectTransform)go.transform };
+            Image back = go.AddComponent<Image>();
+            back.color = new Color(0.075f, 0.062f, 0.05f, 0.97f);
+            back.raycastTarget = true;   // Klicks auf das Fenster gehen nicht an die Zellen darunter
+            var frame = fBoardBox.GetValue(panel) as RectTransform;
+            if (frame != null)
+            {
+                GameObject copy = UnityEngine.Object.Instantiate(frame.gameObject, go.transform, false);
+                copy.name = "Frame";
+                foreach (Graphic g in copy.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+                cw.Frame = (RectTransform)copy.transform;
+            }
+            cw.Title = Label(panel, go.transform, "", 13f, TextAlignmentOptions.Left, 1);
+            cw.Title.overflowMode = TextOverflowModes.Overflow;
+            for (int i = 0; i < CostRowsMax; i++)
+            {
+                var row = new CostRow();
+                var icon = new GameObject("Icon" + i, typeof(RectTransform));
+                icon.layer = go.layer;
+                icon.transform.SetParent(go.transform, false);
+                row.Icon = icon.AddComponent<Image>();
+                row.Icon.preserveAspect = true;
+                row.Icon.raycastTarget = false;
+                row.Name = Label(panel, go.transform, "", 11f, TextAlignmentOptions.Left, 2);
+                row.Value = Label(panel, go.transform, "", 11f, TextAlignmentOptions.Right, 1);
+                row.Value.richText = true;
+                row.Tick = MakeGlyph(go.transform);
+                cw.Rows[i] = row;
+            }
+            cw.Note = Label(panel, go.transform, "", 10f, TextAlignmentOptions.TopLeft, 2);
+            cw.Note.textWrappingMode = TextWrappingModes.Normal;
+            cw.Note.overflowMode = TextOverflowModes.Overflow;
+            var bgo = new GameObject("Unlock", typeof(RectTransform));
+            bgo.layer = go.layer;
+            bgo.transform.SetParent(go.transform, false);
+            cw.ButtonRt = (RectTransform)bgo.transform;
+            Image bf = bgo.AddComponent<Image>();
+            Sprite sp;
+            Color col;
+            SlotLook(panel, out sp, out col);
+            bf.sprite = sp;
+            bf.type = sp != null && sp.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            bf.color = Color.white;
+            bf.raycastTarget = true;
+            cw.Button = bgo.AddComponent<Button>();
+            cw.Button.targetGraphic = bf;
+            cw.Button.transition = Selectable.Transition.ColorTint;
+            ColorBlock cb = cw.Button.colors;
+            Color gold = new Color(0.95f, 0.75f, 0.35f, Mathf.Max(col.a, 0.85f));
+            cb.normalColor = col;
+            cb.highlightedColor = Color.Lerp(col, gold, 0.55f);
+            cb.pressedColor = Color.Lerp(col, gold, 0.35f);
+            cb.selectedColor = col;
+            cb.disabledColor = new Color(col.r, col.g, col.b, col.a * 0.5f);
+            cb.colorMultiplier = 1f;
+            cb.fadeDuration = 0.08f;
+            cw.Button.colors = cb;
+            cw.Button.navigation = new Navigation { mode = Navigation.Mode.None };
+            cw.Button.onClick.AddListener(delegate { CostBuy(ui); });
+            cw.ButtonLabel = Label(panel, bgo.transform, "", 11f, TextAlignmentOptions.Center, 1);
+            cw.ButtonLabel.textWrappingMode = TextWrappingModes.Normal;
+            cw.ButtonLabel.overflowMode = TextOverflowModes.Overflow;
+            go.SetActive(false);
+            return cw;
+        }
+
+        /// <summary>Lage des Kosten-Fensters aus der letzten Anordnung (RowLayout.CostPanel); geschlossen: aus.</summary>
+        static void PlaceCost(Ui ui)
+        {
+            CostWin cw = ui.Cost;
+            if (cw == null) return;
+            bool show = cw.Step.HasValue && ui.HasBox;
+            if (cw.Go.activeSelf != show) cw.Go.SetActive(show);
+            if (!show) return;
+            RowBox b = ui.Box;
+            float x, y, w, h, p = RowLayout.CostPad;
+            RowLayout.CostPanel(b, RowLayout.StepAnchorX(b, cw.Step.Value), cw.Lines, out x, out y, out w, out h);
+            Put(cw.Rt, x, y, w, h);
+            cw.Rt.SetAsLastSibling();
+            if (cw.Frame != null) Put(cw.Frame, -2f, -2f, w + 4f, h + 4f);
+            float cy = p;
+            Put(cw.Title.rectTransform, p, cy, w - 2f * p, RowLayout.CostTitleH);
+            cy += RowLayout.CostTitleH;
+            const float valueW = 66f, tick = 12f;
+            for (int i = 0; i < CostRowsMax; i++)
+            {
+                CostRow row = cw.Rows[i];
+                bool on = i < cw.Lines;
+                row.Icon.gameObject.SetActive(on);
+                row.Name.gameObject.SetActive(on);
+                row.Value.gameObject.SetActive(on);
+                row.Tick.Rt.gameObject.SetActive(on);
+                if (!on) continue;
+                float ly = cy + i * RowLayout.CostLineH;
+                Put(row.Icon.rectTransform, p, ly + 1f, 16f, 16f);
+                Put(row.Name.rectTransform, p + 22f, ly, w - 2f * p - 22f - valueW - tick - 8f, RowLayout.CostLineH);
+                Put(row.Value.rectTransform, w - p - tick - 4f - valueW, ly, valueW, RowLayout.CostLineH);
+                Put(row.Tick.Rt, w - p - tick, ly + 3f, tick, tick);
+                row.Tick.Side = tick;
+            }
+            cy += cw.Lines * RowLayout.CostLineH + RowLayout.CostGap;
+            Put(cw.Note.rectTransform, p, cy, w - 2f * p, RowLayout.CostNoteH);
+            cy += RowLayout.CostNoteH + RowLayout.CostGap;
+            Put(cw.ButtonRt, p, cy, w - 2f * p, RowLayout.CostButtonH);
+            Put(cw.ButtonLabel.rectTransform, 4f, 0f, w - 2f * p - 8f, RowLayout.CostButtonH);
+        }
+
+        /// <summary>Inhalt des Kosten-Fensters (Bestand zaehlt Tasche und Kisten wie die Leiste); offen geworden: zu.</summary>
+        static void RefreshCost(Ui ui, Player p)
+        {
+            CostWin cw = ui.Cost;
+            if (cw == null || !cw.Step.HasValue || p == null) return;
+            Step s = cw.Step.Value;
+            UnlockState u = Unlocks.Of(p);
+            if (u.Has(s)) { CloseCost(ui); return; }
+            Cost c = UnlockConfig.CostOf(s);
+            List<UnlockLine> lines = UnlockShop.LinesNow(p, s);
+            int n = Math.Min(lines.Count, CostRowsMax);
+            if (n != cw.Lines) { cw.Lines = n; PlaceCost(ui); }
+            cw.Title.text = UnlockShop.Title(s);
+            cw.Title.color = ui.Accent;
+            for (int i = 0; i < n; i++)
+            {
+                UnlockLine l = lines[i];
+                CostRow row = cw.Rows[i];
+                Sprite sp = l.Key == Cost.LevelKey ? null : UnlockShop.Icon(l.Key);
+                row.Icon.sprite = sp;
+                row.Icon.enabled = sp != null;
+                row.Name.text = l.Name;
+                row.Value.text = "<color=" + (l.Ok ? "#8fd18f" : "#ff7a6b") + ">" + l.Have + " / " + l.Need + "</color>";
+                ShowGlyph(row.Tick, l.Ok ? GlyphCheck : GlyphCross, l.Ok ? MarkOpen : MarkMissing);
+            }
+            cw.Note.text = UnlockShop.CostNote(s, c.Level);
+            bool ready;
+            string label = UnlockShop.ButtonText(lines, out ready);
+            if (Unlocks.CanBuy(u, s) == Unlocks.RingOrder) { ready = false; label = Pov.L(Unlocks.RingOrder, "Unlock the ring cells in order."); }
+            cw.ButtonLabel.text = label;
+            cw.ButtonLabel.color = ready ? ui.Accent : new Color(0.6f, 0.6f, 0.6f);
+            cw.Button.interactable = ready;
+        }
+
+        static void CloseCost(Ui ui)
+        {
+            if (ui.Cost == null) return;
+            ui.Cost.Step = null;
+            if (ui.Cost.Go.activeSelf) ui.Cost.Go.SetActive(false);
+        }
+
+        /// <summary>Klick auf ein Symbol der Leiste oder eine gesperrte Zelle: Kosten-Fenster auf bzw. wieder zu.</summary>
+        static void OnStep(Ui ui, Step s)
+        {
+            try
+            {
+                if (ui == null || ui.Cost == null) return;
+                if (ui.Cost.Step.HasValue && ui.Cost.Step.Value == s) { CloseCost(ui); return; }
+                if (!UnlockShop.Open(s)) { CloseCost(ui); return; }
+                ui.Cost.Step = s;
+                ui.Cost.Lines = Math.Min(CostRowsMax, 1 + UnlockConfig.CostOf(s).Items.Count);
+                PlaceCost(ui);
+                RefreshCost(ui, Player.m_localPlayer);
+            }
+            catch (Exception e) { PoVGemRowsPlugin.log.LogError("Kosten-Fenster (" + s + "): " + e); }
+            finally { ForceBar(); }
+        }
+
+        /// <summary>Unlock-Knopf: kaufen; gelungen: Fenster zu, sonst bleibt es mit neuem Bestand.</summary>
+        static void CostBuy(Ui ui)
+        {
+            if (ui == null || ui.Cost == null || !ui.Cost.Step.HasValue) return;
+            Step s = ui.Cost.Step.Value;
+            try
+            {
+                if (UnlockShop.TryBuy(s)) CloseCost(ui);
+                else RefreshCost(ui, Player.m_localPlayer);
+            }
+            catch (Exception e) { PoVGemRowsPlugin.log.LogError("Freischalten (" + s + "): " + e); }
+            ForceBar();
+        }
+
+        /// <summary>Gesperrte Reihen- und Aura-Zellen: Tooltip mit dem Schritt, der sie oeffnet (statt PoVs Meissel-Text).</summary>
+        static void TipPostfix(object __instance)
+        {
+            if (Off || fHexTip == null) return;
+            try
+            {
+                string id = Pov.CellId(fHexCell.GetValue(__instance));
+                int si = StashSlot(id);
+                if (si >= 0)
+                {
+                    // 2.0.1 (Spieltest, Befund 4): unbekannter Gem im Gem-Inventar - sagen, welcher es ist
+                    SyncStash();
+                    var st = fHexTip.GetValue(__instance) as UITooltip;
+                    if (st == null || si >= cacheStash.Count || cacheInst[si] != null) return;
+                    string ut = GemStash.UnknownTip(cacheStash.Slots[si]);
+                    if (ut != null) st.Set(Pov.L("gemrows.unknown.title", "Unknown gem"), ut, null, Vector2.zero);
+                    return;
+                }
+                if (!Rows.IsBoardCell(id)) return;
+                Player p = Player.m_localPlayer;
+                if (p == null) return;
+                Step? s = Unlocks.StepForCell(Unlocks.Of(p), id);
+                var tip = fHexTip.GetValue(__instance) as UITooltip;
+                if (!s.HasValue || tip == null) return;
+                string topic, text;
+                UnlockShop.TipCached(p, s.Value, out topic, out text);
+                tip.Set(topic, text, null, Vector2.zero);
+            }
+            catch (Exception e) { PoVGemRowsPlugin.log.LogWarning("Gem-Fenster (Tooltip): " + e.Message); }
         }
 
         /// <summary>Sorgt fuer genau count Gem-Inventar-Plaetze (HexView, Zellen gstash:0..count-1, auch in `hexes`); die
@@ -362,103 +878,288 @@ namespace Senfdeckel.PoVGemRows
             StashViews(panel, stashCount);
             ui.ArrangedStash = stashCount;
 
-            // Groesse (1.0.2): kompaktes Board in der Fenstermitte, Hoehe hoechstens so, dass das Fenster in den Bildschirm passt.
-            // 1.0.3: unter der SeneaL-Bridge passt der Inhalt mit ihrer Vergroesserung ins jetzige Fenster (es waechst nie).
+            // Groesse (1.0.5): nur aus festen Werten. Unter der SeneaL-Bridge haengt der Dialog oben fest; Gem Rows rechnet den Platz
+            // darunter, nimmt die Zelle des Spieler-Inventars und belegt Window.W/H vor, damit schon das erste Bild stimmt.
             var board = (RectTransform)fBoard.GetValue(panel);
             float scale = BridgeScale(panel, root, board);
-            float rCap = bag + gap / Sqrt3, maxH = ScreenLimit(root, scale, homeCount > 0);
+            float rCap = bag + gap / Sqrt3, pitch = InventoryPitch(panel, root);
             RowBox b;
             if (scale > 1.001f)
             {
-                // 1.0.4: unter der Bridge R nach ihrem Startfenster (wie 1.0.2 vor dem Wachsen), gedeckelt durch den Bildschirm.
-                float openW, openH;
-                BridgeOpening(out openW, out openH);
-                b = RowLayout.ComputeBridge(root.sizeDelta.x, root.sizeDelta.y, openW, openH, rCap, maxH, homeCount, stashCount);
+                WindowMemo m = BridgeMeasure(panel, root);
+                b = RowLayout.ComputeBridge(root.sizeDelta.x, root.sizeDelta.y, m.Room, m.Frame, m.Pitch, rCap, homeCount, stashCount);
+                PresetBridge(b, homeCount, root, m);
             }
-            else b = RowLayout.Compute(root.sizeDelta.x, root.sizeDelta.y, rCap, maxH, homeCount, stashCount, scale);
+            else b = RowLayout.Compute(root.sizeDelta.x, root.sizeDelta.y, pitch, rCap, ScreenLimit(root), homeCount, stashCount);
             float R = b.R, Rm = R * RowLayout.MainK, numW = RowLayout.NumW, w = b.Width;
             fHexR.SetValue(panel, R);
-            Put(board, b.Left, b.Top, w, b.Height);
+            Put(board, b.Left, b.Top, w, b.Declared);   // 2.0.1: die Bridge liest diese Hoehe (siehe RowBox.Declared)
             Put((RectTransform)fLinks.GetValue(panel), b.Left, b.Top, w, b.Height);
 
-            float y = 0f;
-            // Ablage verliehener Gems
+            // 2.0.4 (Entwurf A): ueber der Leiste eine eigene Zeile, darin die verliehenen Gems mittig (bis 2.0.3 rechts in der
+            // Leiste); PoVs Ueberschrift der Ablage zeigt der Entwurf nicht
+            ui.Box = b;
+            ui.HasBox = true;
+            PlaceBar(ui, b);
+            float homeY = RowLayout.HomeY(b), homeR = RowLayout.HomeR(b, homeCount);
             var caption = fHomeCaption.GetValue(panel) as TMP_Text;
-            if (caption != null)
-            {
-                caption.gameObject.SetActive(homeCount > 0);
-                if (homeCount > 0) Put(caption.rectTransform, b.Left, b.Top + y, w, 16f);
-            }
             if (homeCount > 0)
             {
-                y += 18f;
                 var keys = new List<string>();
                 foreach (DictionaryEntry e in homes) keys.Add((string)e.Key);
                 keys.Sort(StringComparer.Ordinal);
-                float step = Sqrt3 * R, x0 = w / 2f - step * (keys.Count - 1) / 2f;
-                for (int i = 0; i < keys.Count; i++) PlaceHex(homes[keys[i]], x0 + step * i, y + R, R, gap);
-                y += 2f * R + 6f;
+                for (int i = 0; i < keys.Count; i++) PlaceHex(homes[keys[i]], RowLayout.HomeX(b, i, keys.Count), homeY, homeR, gap);
             }
+            if (caption != null) caption.gameObject.SetActive(false);
 
-            // Reihen
-            float rowsTop = y;
-            float mainX = numW + Sqrt3 * Rm / 2f;
-            float socket0 = numW + Sqrt3 * Rm + 6f;
+            // Reihen (8 zu 1 + 6)
             float textX = b.TextX;
             float dpsW = Mathf.Min(70f, b.TextW * 0.4f);
             float statusW = Mathf.Max(40f, w - textX - dpsW - 4f);
             for (int r = 0; r < Rows.RowCount; r++)
             {
-                float cy = y + Rm + 1f;
-                PlaceHex(hexes[Rows.Id(r, 0)], mainX, cy, Rm, gap);
-                for (int s = 1; s < Rows.SlotCount; s++) PlaceHex(hexes[Rows.Id(r, s)], socket0 + Sqrt3 * R * (s - 1) + Sqrt3 * R / 2f, cy, R, gap);
+                float cy = RowLayout.RowCenterY(b, r);
+                PlaceHex(hexes[Rows.Id(r, 0)], RowLayout.SocketX(b, 0), cy, Rm, gap);
+                for (int s = 1; s < Rows.SlotCount; s++) PlaceHex(hexes[Rows.Id(r, s)], RowLayout.SocketX(b, s), cy, R, gap);
                 Put(ui.Num[r].rectTransform, 0f, cy - 9f, numW, 18f);
                 Put(ui.Status[r].rectTransform, textX, cy - 9f, statusW, 18f);
                 Put(ui.Dps[r].rectTransform, w - dpsW, cy - 9f, dpsW, 18f);
-                y += 2f * Rm + 2f;
             }
             var box = (RectTransform)fBoardBox.GetValue(panel);
-            Put(box, b.Left - 4f, b.Top + rowsTop - 4f, w + 8f, y - rowsTop + 8f);
+            Put(box, b.Left - 4f, b.Top + b.RowsTop - 4f, w + 8f, b.RowsH - b.RowsTop + 8f);
 
-            // Gem-Inventar: versetzte Zeilen zu 6 Plaetzen. Gesamt-DPS (1.0.3) als Zeile darunter, wenn es eng ist rechts in
-            // der Ueberschrift (RowBox.TotalBelow).
-            y += 6f;
-            if (b.TotalBelow)
+            // Aura-Bereich: Ueberschrift, Auren, darunter ihre Supports (je unter der Support-Spalte gleicher Nummer)
+            Put(ui.AuraCaption.rectTransform, 0f, b.AuraTop, w, RowLayout.CaptionH);
+            float auraY = 0f, supportY = 0f;
+            for (int k = 0; k < Rows.AuraCount; k++)
             {
-                ui.StashCaption.alignment = TextAlignmentOptions.Center;
-                Put(ui.StashCaption.rectTransform, 0f, y, w, 16f);
-                ui.Total.alignment = TextAlignmentOptions.Center;
-                ui.Total.fontSize = 13f;
-                Put(ui.Total.rectTransform, 0f, RowLayout.TotalTop(b, homeCount, stashCount), w, RowLayout.TotalLineH);
+                float ax;
+                RowLayout.AuraCenter(b, k, false, out ax, out auraY);
+                PlaceHex(hexes[Rows.AuraId(k)], ax, auraY, R, gap);
+                RowLayout.AuraCenter(b, k, true, out ax, out supportY);
+                PlaceHex(hexes[Rows.AuraSupportId(k)], ax, supportY, R, gap);
             }
-            else
+            Put(ui.AuraStatus.rectTransform, textX, auraY - 9f, w - textX, 18f);
+            Put(ui.AuraNote.rectTransform, textX, supportY - 9f, w - textX, 18f);
+            // 2.0.4 (Entwurf A): "Auras"/"Supports" links vor der ersten Aura-Spalte
+            float labelW = RowLayout.AuraLabelW(b);
+            if (ui.AuraLabel != null) Put(ui.AuraLabel.rectTransform, 0f, auraY - 9f, labelW, 18f);
+            if (ui.SupportLabel != null) Put(ui.SupportLabel.rectTransform, 0f, supportY - 9f, labelW, 18f);
+            if (ui.AuraBox != null)
             {
-                ui.StashCaption.alignment = TextAlignmentOptions.Left;
-                Put(ui.StashCaption.rectTransform, 0f, y, w * 0.35f, 16f);
-                ui.Total.alignment = TextAlignmentOptions.Right;
-                ui.Total.fontSize = 11f;
-                Put(ui.Total.rectTransform, w * 0.35f, y, w * 0.65f, 16f);
+                float fx, fy, fw, fh;
+                RowLayout.AuraFrame(b, out fx, out fy, out fw, out fh);
+                Put(ui.AuraBox, fx, fy, fw, fh);
             }
-            y += 20f;
-            float sx0 = (w - 6.5f * Sqrt3 * R) / 2f;
+
+            // Gem-Inventar (1.0.5): Raster 8 breit unter den Reihen, quadratische Plaetze wie im Spieler-Inventar; das Gem-Bild
+            // ist PoVs Sechseck ohne Flaeche und Rand (ShowPostfix). Gesamt-DPS (1.0.3) als Zeile darunter.
+            ui.StashCaption.alignment = TextAlignmentOptions.Center;
+            Put(ui.StashCaption.rectTransform, 0f, b.StashY - RowLayout.StashHeadH, w, RowLayout.CaptionH);
+            ui.Total.alignment = TextAlignmentOptions.Center;
+            ui.Total.fontSize = 13f;
+            Put(ui.Total.rectTransform, 0f, RowLayout.TotalTop(b, stashCount), w, RowLayout.TotalLineH);
+            List<Image> slots = SlotBackgrounds(panel, board, stashCount);
+            float side = b.Cell * SlotShare;
             for (int i = 0; i < stashCount; i++)
             {
-                int row = i / GemStash.RowSize, col = i % GemStash.RowSize;
-                PlaceHex(hexes[StashId(i)], sx0 + Sqrt3 * R * (col + (row % 2 == 1 ? 1f : 0.5f)), y + R + 1.5f * R * row, R, gap);
+                float sx, sy;
+                RowLayout.StashCenter(b, i, out sx, out sy);
+                PlaceHex(hexes[StashId(i)], sx, sy, b.StashR, gap);
+                if (slots != null && i < slots.Count) Put(slots[i].rectTransform, sx - side / 2f, sy - side / 2f, side, side);
             }
 
-            fBoxBottom.SetValue(panel, b.Top + y);
+            fBoxBottom.SetValue(panel, b.Top + b.StashY);
             fBoxLeft.SetValue(panel, b.Left);
             fBoxWidth.SetValue(panel, w);
             fBoardTopY.SetValue(panel, b.Top);
+            PlaceCost(ui);   // 2.0.4: offenes Kosten-Fenster bleibt unter seinem Symbol und ueber allem (auch neuen Platz-Bildern)
             Dirty(panel);
         }
 
+        // ---- Plaetze des Gem-Inventars (1.0.5) ----
+
+        /// <summary>Anteil der Zelle, den ein Platz-Hintergrund fuellt (Rest = Fuge wie im Spieler-Inventar).</summary>
+        const float SlotShare = 0.92f;
+        static readonly ConditionalWeakTable<object, List<Image>> slotBgs = new ConditionalWeakTable<object, List<Image>>();
+        static readonly Color SlotFallback = new Color(0f, 0f, 0f, 0.45f);
+
+        /// <summary>Genau count Platz-Hintergruende im Board, hinter allen Sechsecken; Bild und Farbe vom Platz des Spieler-
+        /// Inventars (InventoryGrid.m_elementPrefab), sonst ein dunkles Quadrat.</summary>
+        static List<Image> SlotBackgrounds(object panel, RectTransform board, int count)
+        {
+            if (board == null) return null;
+            List<Image> list;
+            if (!slotBgs.TryGetValue(panel, out list)) { list = new List<Image>(); slotBgs.Add(panel, list); }
+            list.RemoveAll(x => x == null);
+            while (list.Count < count)
+            {
+                var go = new GameObject("PoVGemRows Slot", typeof(RectTransform));
+                go.layer = board.gameObject.layer;
+                go.transform.SetParent(board, false);
+                go.transform.SetAsFirstSibling();
+                var img = go.AddComponent<Image>();
+                img.raycastTarget = false;
+                Sprite sp;
+                Color col;
+                SlotLook(panel, out sp, out col);
+                img.sprite = sp;
+                img.type = sp != null && sp.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+                img.color = col;
+                list.Add(img);
+            }
+            for (int i = 0; i < list.Count; i++) if (list[i].gameObject.activeSelf != (i < count)) list[i].gameObject.SetActive(i < count);
+            return list;
+        }
+
+        static void SlotLook(object panel, out Sprite sprite, out Color color)
+        {
+            sprite = null;
+            color = SlotFallback;
+            var gui = fGui.GetValue(panel) as InventoryGui ?? InventoryGui.instance;
+            GameObject pre = gui == null || gui.m_playerGrid == null ? null : gui.m_playerGrid.m_elementPrefab;
+            if (pre == null) return;
+            Image bg = pre.GetComponent<Image>();
+            if (bg == null || bg.sprite == null)
+                foreach (Image im in pre.GetComponentsInChildren<Image>(true)) if (im.sprite != null) { bg = im; break; }
+            if (bg == null || bg.sprite == null) return;
+            sprite = bg.sprite;
+            color = bg.color;
+        }
+
+        /// <summary>Platz-Hintergrund in der Farbe des Ziels faerben (wie das Leuchten der Reihen), sonst Grundfarbe.</summary>
+        static void PaintSlot(object panel, int slot, int look)
+        {
+            List<Image> list;
+            if (slot < 0 || !slotBgs.TryGetValue(panel, out list) || slot >= list.Count || list[slot] == null) return;
+            Sprite sp;
+            Color baseC;
+            SlotLook(panel, out sp, out baseC);
+            Color c = look == 0 || look == RowView.LookFree ? baseC
+                : Color.Lerp(baseC, look == RowView.LookSupport ? CSupport : look == RowView.LookTrigger ? CTrigger : CTarget, 0.55f);
+            if (list[slot].color != c) list[slot].color = c;
+        }
+
+        // ---- Messen (1.0.5) ----
+
+        /// <summary>Zellabstand des Spieler-Inventars in Einheiten des PoV-Fensters (gemessen 05.12.: 70). Verhaeltnis der
+        /// Massstaebe, damit eine gemeinsame Oeffnungs-Animation nichts aendert.</summary>
+        static float InventoryPitch(object panel, RectTransform root)
+        {
+            var gui = fGui.GetValue(panel) as InventoryGui ?? InventoryGui.instance;
+            InventoryGrid g = gui == null ? null : gui.m_playerGrid;
+            float rs = root.lossyScale.x;
+            if (g == null || rs <= 0f || g.m_elementSpace <= 0f) return RowLayout.PitchFallback;
+            float p = g.m_elementSpace * g.transform.lossyScale.x / rs;
+            return p >= 20f && p <= 200f ? p : RowLayout.PitchFallback;
+        }
+
+        static WindowMemo memo;   // Messwerte des Bridge-Dialogs (gemessen oder aus der Config)
+        static bool memoLoaded;
+        static readonly Vector3[] cornersDlg = new Vector3[4];
+
+        /// <summary>Messwerte fuer die Groesse unter der Bridge. Gemessen wird nur, wenn die Bridge den Dialog hingestellt hat
+        /// (BridgeSettled): Platz von der Dialog-Oberkante bis ScreenMargin ueber dem unteren Rand, Rahmen = Dialog - Host,
+        /// Zelle des Spieler-Inventars. Die Werte merkt Gem Rows in der Config (WindowMemo); davor gelten die gemerkten, beim
+        /// allerersten Start Rueckfallwerte. So rechnet auch das erste Anordnen eines Spielstarts mit festen Werten.</summary>
+        static WindowMemo BridgeMeasure(object panel, RectTransform root)
+        {
+            if (!memoLoaded)
+            {
+                memoLoaded = true;
+                WindowMemo saved;
+                if (PoVGemRowsPlugin.cfgWindow != null && WindowMemo.TryParse(PoVGemRowsPlugin.cfgWindow.Value, out saved)) memo = saved;
+            }
+            Canvas cv = root.GetComponentInParent<Canvas>();
+            var crt = cv == null ? null : cv.rootCanvas.transform as RectTransform;
+            float canvasH = crt == null ? 0f : crt.rect.height;
+            try
+            {
+                object it = fGwIt == null ? null : fGwIt.GetValue(null);
+                object dlg = it == null || fGwDlg == null ? null : fGwDlg.GetValue(it);
+                var dlgPanel = dlg == null || fDlgPanel == null ? null : fDlgPanel.GetValue(dlg) as RectTransform;
+                var host = it == null || fGwHost == null ? null : fGwHost.GetValue(it) as RectTransform;
+                if (crt != null && dlgPanel != null && host != null && dlgPanel.lossyScale.y > 0f && BridgeSettled(root))
+                {
+                    crt.GetWorldCorners(cornersCanvas);
+                    dlgPanel.GetWorldCorners(cornersDlg);
+                    var m = new WindowMemo();
+                    m.CanvasH = canvasH;
+                    m.Room = (cornersDlg[1].y - cornersCanvas[0].y) / dlgPanel.lossyScale.y - RowLayout.ScreenMargin;
+                    m.Frame = dlgPanel.sizeDelta.y - host.sizeDelta.y;
+                    m.Pitch = InventoryPitch(panel, root);
+                    m.MinW = memo != null && memo.Fits(canvasH) ? memo.MinW : 0f;
+                    if (memo != null && memo.Fits(canvasH)) { m.LastW = memo.LastW; m.LastH = memo.LastH; }
+                    bool sane = m.CanvasH >= 100f && m.Room >= 300f && m.Frame >= 20f && m.Frame <= 400f && m.Pitch >= 20f;
+                    if (sane && (memo == null || !memo.Fits(canvasH) || Math.Abs(memo.Room - m.Room) > 0.5f || Math.Abs(memo.Frame - m.Frame) > 0.5f
+                        || Math.Abs(memo.Pitch - m.Pitch) > 0.05f)) Remember(m);
+                }
+            }
+            catch (Exception e) { PoVGemRowsPlugin.log.LogWarning("SeneaL-Bridge: Fenster nicht messbar: " + e.GetBaseException().Message); fDlgPanel = null; }
+            if (memo != null && memo.Fits(canvasH)) return memo;
+            var f = new WindowMemo { CanvasH = canvasH, Frame = RowLayout.BridgeFrameH, Pitch = InventoryPitch(panel, root) };
+            float rs = root.lossyScale.y;
+            if (crt != null && rs > 0f)
+            {
+                crt.GetWorldCorners(cornersCanvas);
+                f.Room = RowLayout.BridgeRoom((cornersCanvas[1].y - cornersCanvas[0].y) / rs, RowLayout.BridgeTopFallback);
+            }
+            else f.Room = RowLayout.BridgeRoom(1250f, RowLayout.BridgeTopFallback);
+            return f;
+        }
+
+        static void Remember(WindowMemo m)
+        {
+            memo = m;
+            if (PoVGemRowsPlugin.cfgWindow != null) PoVGemRowsPlugin.cfgWindow.Value = m.Format();
+        }
+
+        static bool BridgeSettled(RectTransform root)
+        {
+            try
+            {
+                object it = fGwIt == null ? null : fGwIt.GetValue(null);
+                return it != null && fGwSnug != null && fGwSnug.FieldType == typeof(bool) && (bool)fGwSnug.GetValue(it) && root.gameObject.activeInHierarchy;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Window.W/H der Bridge auf die Groesse setzen, die sie aus diesem Board macht (RowLayout.BridgeDialog, mit dem
+        /// gemessenen Rahmen). Sind ihre Reiter breiter (andere Sprache), lernt Gem Rows die Breite aus GemWindow._curW einer
+        /// stehenden Oeffnung und merkt sie.</summary>
+        static void PresetBridge(RowBox b, int homeCount, RectTransform root, WindowMemo m)
+        {
+            try
+            {
+                object it = fGwIt == null ? null : fGwIt.GetValue(null);
+                if (it == null || fGwW == null || fGwH == null || fGwW.FieldType != typeof(float) || fGwH.FieldType != typeof(float)) return;
+                float w, h;
+                RowLayout.BridgeDialog(b, homeCount, m.Frame, out w, out h);
+                bool settled = BridgeSettled(root);
+                if (settled && fGwCurW != null && fGwCurW.FieldType == typeof(float) && m == memo)
+                {
+                    float cw = (float)fGwCurW.GetValue(it);
+                    if (cw > w + 0.5f && cw < 4000f && Math.Abs(cw - memo.MinW) > 0.5f) { WindowMemo k = memo.Clone(); k.MinW = cw; Remember(k); m = k; }
+                }
+                // 1.0.7: Vor dem Hinstellen (Bau des Fensters, verliehene Gems noch nicht geladen) die letzte stehende Groesse.
+                RowLayout.PresetSize(settled, memo, m.CanvasH, w, h, out w, out h);
+                if (settled && m == memo && (Math.Abs(memo.LastW - w) > 0.5f || Math.Abs(memo.LastH - h) > 0.5f))
+                {
+                    WindowMemo k = memo.Clone();
+                    k.LastW = w;
+                    k.LastH = h;
+                    Remember(k);
+                }
+                if (Math.Abs((float)fGwW.GetValue(it) - w) > 0.01f) fGwW.SetValue(it, w);
+                if (Math.Abs((float)fGwH.GetValue(it) - h) > 0.01f) fGwH.SetValue(it, h);
+            }
+            catch (Exception e) { PoVGemRowsPlugin.log.LogWarning("SeneaL-Bridge: Fenstergroesse nicht setzbar: " + e.GetBaseException().Message); fGwW = null; }
+        }
         static readonly Vector3[] cornersRoot = new Vector3[4], cornersCanvas = new Vector3[4];
 
-        /// <summary>Hoechste Inhaltshoehe, mit der das Fenster in den Bildschirm passt (RowLayout.MaxContentH): misst den
-        /// freien Platz ueber und unter dem PoV-Fenster bis zum Rand der Leinwand. 0 = unbekannt.</summary>
-        static float ScreenLimit(RectTransform root, float scale, bool homes)
+        /// <summary>PoVs eigenes Fenster (ohne Bridge): hoechste Inhaltshoehe, mit der es in den Bildschirm passt
+        /// (RowLayout.MaxContentH), aus dem freien Platz ueber und unter dem PoV-Fenster. 0 = unbekannt.</summary>
+        static float ScreenLimit(RectTransform root)
         {
             Canvas cv = root.GetComponentInParent<Canvas>();
             var crt = cv == null ? null : cv.rootCanvas.transform as RectTransform;
@@ -467,9 +1168,8 @@ namespace Senfdeckel.PoVGemRows
             root.GetWorldCorners(cornersRoot);       // 0 unten links, 1 oben links
             crt.GetWorldCorners(cornersCanvas);
             float up = (cornersCanvas[1].y - cornersRoot[1].y) / s, down = (cornersRoot[0].y - cornersCanvas[0].y) / s;
-            return RowLayout.MaxContentH(root.rect.height, up, down, scale, homes);
+            return RowLayout.MaxContentH(root.rect.height, up, down);
         }
-
         /// <summary>Seitenlaenge fuer den Gem in der Hand (wie PoVs Zieh-Bild: 1,4 x Radius), in Einheiten von space, mit der
         /// Vergroesserung des Boards (SeneaL-Bridge). 0 = kein Fenster.</summary>
         internal static float HandSide(Transform space)
@@ -480,27 +1180,13 @@ namespace Senfdeckel.PoVGemRows
             return (float)fHexR.GetValue(panel) * 1.4f * board.lossyScale.y / space.lossyScale.y;
         }
 
-        static FieldInfo fGwIt, fGwBoard, fGwScale, fGwW, fGwH;
+        static FieldInfo fGwIt, fGwBoard, fGwScale, fGwW, fGwH, fGwHost, fGwSnug, fGwCurW, fGwDlg, fDlgPanel;
         static bool gwBound;
 
-        /// <summary>PoV-Fenster beim Oeffnen unter der Bridge: ihr Dialog-Startwert (Window.W/H) minus Rahmen; sonst 584 x 668.</summary>
-        static void BridgeOpening(out float w, out float h)
-        {
-            w = RowLayout.BridgeOpenW;
-            h = RowLayout.BridgeOpenH;
-            try
-            {
-                object it = fGwIt == null ? null : fGwIt.GetValue(null);
-                if (it == null || fGwW == null || fGwH == null || fGwW.FieldType != typeof(float) || fGwH.FieldType != typeof(float)) return;
-                float dw = (float)fGwW.GetValue(it) - RowLayout.BridgeFrameW, dh = (float)fGwH.GetValue(it) - RowLayout.BridgeFrameH;
-                if (dw >= 300f && dh >= 400f) { w = dw; h = dh; }
-            }
-            catch (Exception e) { PoVGemRowsPlugin.log.LogWarning("SeneaL-Bridge: Startfenster nicht lesbar: " + e.GetBaseException().Message); fGwW = null; }
-        }
-
         /// <summary>1 = PoVs eigenes Fenster; sonst die Vergroesserung, mit der die SeneaL-Bridge das Board zeigt
-        /// (GemWindow.BoardScale, 1,25). Erkannt schon beim ersten Anordnen ueber GemWindow.It.Board == dieses Fenster
-        /// (die Bridge haengt das Board erst nach dem ersten Fit um); sonst am umgehaengten Board.</summary>
+        /// (GemWindow.BoardScale, 1,25). Erkannt schon beim ersten Anordnen: GemWindow.It.Board == dieses Fenster oder (1.0.5,
+        /// waehrend PoV das Fenster im Host der Bridge baut, bevor Board gesetzt ist) PoV-Wurzel im GemWindow.Host; sonst am
+        /// umgehaengten Board.</summary>
         static float BridgeScale(object panel, RectTransform root, RectTransform board)
         {
             if (!gwBound)
@@ -511,12 +1197,15 @@ namespace Senfdeckel.PoVGemRows
                 {
                     fGwIt = AccessTools.Field(gw, "It"); fGwBoard = AccessTools.Field(gw, "Board"); fGwScale = AccessTools.Field(gw, "BoardScale");
                     fGwW = AccessTools.Field(gw, "W"); fGwH = AccessTools.Field(gw, "H");   // geerbt von Window (Startgroesse des Dialogs)
+                    fGwHost = AccessTools.Field(gw, "Host"); fGwSnug = AccessTools.Field(gw, "_snug"); fGwCurW = AccessTools.Field(gw, "_curW");
+                    fGwDlg = AccessTools.Field(gw, "Dlg"); fDlgPanel = fGwDlg == null ? null : AccessTools.Field(fGwDlg.FieldType, "Panel");
                 }
             }
             try
             {
                 object it = fGwIt == null ? null : fGwIt.GetValue(null);
-                if (it != null && fGwBoard != null && ReferenceEquals(fGwBoard.GetValue(it), panel))
+                if (it != null && ((fGwBoard != null && ReferenceEquals(fGwBoard.GetValue(it), panel))
+                    || (fGwHost != null && root.parent != null && ReferenceEquals(fGwHost.GetValue(it), root.parent))))
                     return fGwScale != null && fGwScale.FieldType == typeof(float) ? Math.Max(1f, (float)fGwScale.GetValue(null)) : 1.25f;
             }
             catch (Exception e) { PoVGemRowsPlugin.log.LogWarning("SeneaL-Bridge nicht lesbar: " + e.GetBaseException().Message); fGwIt = null; }
@@ -543,16 +1232,17 @@ namespace Senfdeckel.PoVGemRows
                 object sc = PovUi.SchemeNow();
                 IDictionary nodes = sc == null ? null : Pov.NodesOf(sc);
                 IDictionary cells = Pov.CellsOf(st);
-                int next = RowUnlock.NextLocked(Pov.UnlockedOf(st));
+                Player p = Player.m_localPlayer;
+                RefreshBar(ui, p);
                 for (int r = 0; r < Rows.RowCount; r++)
                 {
                     string main = Rows.Id(r, 0);
                     TMP_Text status = ui.Status[r], dps = ui.Dps[r];
-                    if (!RowUnlock.IsRowOpen(st, r))
+                    if (!Pov.IsOpen(st, main))
                     {
-                        bool isNext = r == next;
-                        status.text = isNext ? Pov.L("gemrows.status.next", "Locked · 1 chisel") : Pov.L("gemrows.status.locked", "Locked");
-                        status.color = isNext ? ui.Accent : new Color(0.55f, 0.55f, 0.55f);
+                        // 2.0.0: nur Reihe 7 und 8 sind gesperrt; sie oeffnet der Deep-North-Schritt (Klick auf eine Zelle)
+                        status.text = Pov.L("gemrows.status.rows78", "Deep North · Kall");
+                        status.color = new Color(0.55f, 0.55f, 0.55f);
                         ui.Num[r].color = status.color;
                         dps.text = "";
                         if (ui.DpsTip[r] != null) ui.DpsTip[r].Set("", "", null, Vector2.zero);
@@ -577,9 +1267,38 @@ namespace Senfdeckel.PoVGemRows
                     }
                 }
                 if (ui.Total != null) ui.Total.text = DpsMeter.TotalLine();
+                RefreshAuras(ui, st, cells, nodes);
+                int filled = 0;
+                for (int i = 0; i < cacheStash.Count; i++) if (!string.IsNullOrEmpty(cacheStash.Slots[i])) filled++;
+                ui.StashCaption.text = UnlockShop.CaptionText(Pov.L("gemrows.stash", "Gem inventory"), filled + " / " + Math.Max(GemStash.Size, cacheStash.Count));   // 2.0.4: wie Entwurf A
                 ShowLooks(__instance, st, nodes);
             }
             catch (Exception e) { PoVGemRowsPlugin.log.LogError("Gem-Fenster (Anzeige): " + e); }
+        }
+
+        /// <summary>Aura-Bereich (2.0.0): Ueberschrift mit belegt / offen und Aufschlag, Zustand mit dem reservierten Eitr.</summary>
+        static void RefreshAuras(Ui ui, object st, IDictionary cells, IDictionary nodes)
+        {
+            if (ui.AuraCaption == null) return;
+            int placed = 0, open = 0, on = AuraCost.CountOn(st);
+            float eitr = 0f;
+            for (int k = 0; k < Rows.AuraCount; k++)
+            {
+                string id = Rows.AuraId(k);
+                if (Pov.IsOpen(st, id)) open++;
+                if (cells.Contains(id) && cells[id] != null) placed++;
+                if (nodes != null && nodes.Contains(id)) eitr += Pov.NodeReserve(nodes[id]);
+            }
+            ui.AuraCaption.text = UnlockShop.CaptionText(Pov.L("gemrows.aura.title", "Auras"), UnlockShop.AuraCaption(placed, open, on, AuraCost.Pct));
+            if (open == 0) { ui.AuraStatus.text = Pov.L("gemrows.aura.locked", "Opens with support column 1"); ui.AuraStatus.color = new Color(0.55f, 0.55f, 0.55f); }
+            else if (on == 0) { ui.AuraStatus.text = placed == 0 ? Pov.L("gemrows.status.empty", "Empty") : Pov.L("gemrows.status.off", "Off"); ui.AuraStatus.color = new Color(1f, 0.45f, 0.38f); }
+            else
+            {
+                int e = Mathf.CeilToInt(eitr);
+                ui.AuraStatus.text = Pov.L("gemrows.status.on", "Active") + (e > 0 ? "<color=#a99b80> · </color><color=#7fb6ff>" + string.Format(Pov.L("gemrows.eitr", "{0} eitr"), e) + "</color>" : "");
+                ui.AuraStatus.color = ui.Body;
+            }
+            ui.AuraNote.color = new Color(0.66f, 0.61f, 0.5f);
         }
 
         /// <summary>" · Aura · 40 eitr" hinter dem Zustand (1.0.3): PoVs Art des Haupt-Gems und das Eitr, das die Reihe
@@ -624,7 +1343,9 @@ namespace Senfdeckel.PoVGemRows
             {
                 var hv = e.Value as Component;
                 int look;
-                if (hv != null) Paint(hv, looks.TryGetValue((string)e.Key, out look) ? look : 0);
+                if (!looks.TryGetValue((string)e.Key, out look)) look = 0;
+                if (IsStash((string)e.Key)) { PaintSlot(panel, StashSlot((string)e.Key), look); continue; }   // 1.0.5: Quadrat statt Sechseck
+                if (hv != null) Paint(hv, look);
             }
         }
 
@@ -676,6 +1397,8 @@ namespace Senfdeckel.PoVGemRows
             }
         }
 
+        static void Unseen(Image img) { if (img != null && img.color.a > 0f) img.color = new Color(img.color.r, img.color.g, img.color.b, 0f); }
+
         // Unbekannte Gems im Gem-Inventar (Mod entfernt): Platz belegt, aber kein Gem - mit "?" markieren.
         static void ShowPostfix(object __instance)
         {
@@ -684,6 +1407,9 @@ namespace Senfdeckel.PoVGemRows
             {
                 int s = StashSlot(Pov.CellId(fHexCell.GetValue(__instance)));
                 if (s < 0) return;
+                // 1.0.5: Plaetze des Gem-Inventars sind Quadrate (eigener Hintergrund); PoVs Sechseck-Flaeche und Rand unsichtbar.
+                Unseen(fHexFill == null ? null : fHexFill.GetValue(__instance) as Image);
+                Unseen(fHexRim == null ? null : fHexRim.GetValue(__instance) as Image);
                 SyncStash();
                 if (s >= cacheStash.Count || cacheInst[s] != null || string.IsNullOrEmpty(cacheStash.Slots[s])) return;
                 var rank = fHexRank.GetValue(__instance) as TMP_Text;
@@ -730,21 +1456,25 @@ namespace Senfdeckel.PoVGemRows
                 Dirty(panel);
                 return true;   // auch ein blosser Linksklick: PoVs Weg (Toggle, Auswahl) gilt nur fuer Board-Zellen
             }
-            if (!Rows.IsRowCell(cell)) return false;
+            if (!Rows.IsBoardCell(cell)) return false;
             object st = Pov.StateNow();
             if (st == null) return false;
+            if (!Pov.IsOpen(st, cell))
+            {
+                // 2.0.0: Gem-Rows-Zellen oeffnen nur mit Stufe und Items (Freischalt-Leiste), nie mit PoVs Meissel
+                if (unlockMode) fUnlockMode.SetValue(null, false);
+                Step? step = Unlocks.StepForCell(Unlocks.Of(p), cell);
+                // Pruefbefund 3: mit einem Gem in der Hand nur melden, nie einen Kauf vorbereiten
+                if (held != null || PovUi.Lifted() != null)
+                    Pov.Refuse(Pov.L("gemrows.refuse.locked", "This cell is locked: unlock it in the bar above the rows (level and items of its biome)"));
+                else if (step.HasValue && button == PointerEventData.InputButton.Left) { Ui cu; if (uis.TryGetValue(panel, out cu)) OnStep(cu, step.Value); }   // 2.0.4: Kosten-Fenster
+                Dirty(panel);
+                return true;
+            }
             if (button == PointerEventData.InputButton.Right)
             {
                 if (unlockMode || PovUi.Lifted() != null || held != null || !Pov.CellsOf(st).Contains(cell)) return false;
                 GemStash.FromRow(cell, -1);
-                Dirty(panel);
-                return true;
-            }
-            if (!Pov.IsOpen(st, cell))
-            {
-                if (!unlockMode) return false;   // PoV meldet "gesperrt"
-                RowUnlock.UnlockNext();
-                if (PovUi.Chisels(p) <= 0) fUnlockMode.SetValue(null, false);
                 Dirty(panel);
                 return true;
             }
@@ -754,7 +1484,7 @@ namespace Senfdeckel.PoVGemRows
         /// <summary>Gem aus einer Reihe auf einen Platz; ist der Platz belegt, tauschen beide.</summary>
         static void RowToStash(string cell, int slot)
         {
-            if (!Rows.IsRowCell(cell)) return;   // verliehene Gems (home:) bleiben in ihrer Zelle
+            if (!Rows.IsBoardCell(cell)) return;   // verliehene Gems (home:) bleiben in ihrer Zelle
             Player p = Player.m_localPlayer;
             GemStash s = p == null ? null : GemStash.Load(p);
             if (s != null && slot < s.Count && !string.IsNullOrEmpty(s.Slots[slot])) GemStash.ToRow(slot, cell);
@@ -770,7 +1500,7 @@ namespace Senfdeckel.PoVGemRows
             {
                 if (fs >= 0 && __1 == null) GemStash.ToBag(fs);
                 else if (fs >= 0 && ts >= 0) GemStash.SwapSlots(fs, ts);
-                else if (fs >= 0) { if (Rows.IsRowCell(__1)) GemStash.ToRow(fs, __1); }
+                else if (fs >= 0) { if (Rows.IsBoardCell(__1)) GemStash.ToRow(fs, __1); }
                 else RowToStash(__0, ts);
             }
             catch (Exception e) { PoVGemRowsPlugin.log.LogError("Gem-Fenster (Ziehen): " + e); }

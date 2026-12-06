@@ -131,6 +131,87 @@ namespace Senfdeckel.PoVGemRows
             return res;
         }
 
+        // ---- 2.0.0: einmaliges Zuruecklegen (Wunsch des Nutzers 05.12.2026: "Alle Skillgems werden einmalig zurueck in das
+        // Skill Gem inventar gelegt") ----
+
+        /// <summary>Gesetzt, sobald der Charakter das Zuruecklegen von 2.0 hinter sich hat (auch ein neuer Charakter).</summary>
+        public const string ResetKey = "senfdeckel.gemrows.reset2";
+
+        public class ResetResult
+        {
+            public List<string> Gems = new List<string>();
+            public int Chisels;
+            public string NewBoard;
+        }
+
+        /// <summary>Reihen-ID im Stil von 1.x und 2.0 ("r0s0".."r9s9").</summary>
+        static bool IsRowStyleId(string id)
+        {
+            return id != null && id.Length == 4 && id[0] == 'r' && char.IsDigit(id[1]) && id[2] == 's' && char.IsDigit(id[3]);
+        }
+
+        /// <summary>Per Chisel geoeffnete Reihen von 1.x: Reihen 4-10 (r3..r9) mit Haupt-Sockel in Unlocked.</summary>
+        public static int OldRowChisels(string raw)
+        {
+            var ids = new HashSet<string>(Section(raw, 2).Split(','));
+            int n = 0;
+            for (int r = 3; r <= 9; r++) if (ids.Contains("r" + r + "s0")) n++;
+            return n;
+        }
+
+        /// <summary>Nimmt alle Gems aus Reihen- und Aura-Zellen (auch alte IDs r8/r9, die 2.0 nicht mehr kennt; gelesen aus
+        /// dem Rohtext). Verliehene Gems gehen in ihre Ablage, alles andere in Gems. Freischaltungen der Reihen fallen weg;
+        /// die per Chisel geoeffneten alten Reihen zaehlt Chisels.</summary>
+        public static ResetResult ResetV2(string raw)
+        {
+            var res = new ResetResult();
+            res.Chisels = OldRowChisels(raw);
+            object b = Pov.ParseBoard(raw);
+            if (b == null) b = Pov.FreshBoard();
+            IDictionary cells = Pov.CellsOf(b);
+            var keys = new List<string>();
+            foreach (DictionaryEntry e in cells) if (!IsHomeKey((string)e.Key)) keys.Add((string)e.Key);
+            foreach (string k in keys) cells.Remove(k);
+            IDictionary dormant = Pov.DormantOf(b);
+            var dk = new List<string>();
+            foreach (DictionaryEntry e in dormant) if (!IsHomeKey((string)e.Key)) dk.Add((string)e.Key);
+            foreach (string k in dk) dormant.Remove(k);
+            Pov.UnlockedOf(b).RemoveWhere(id => IsRowStyleId(id) || Rows.IsBoardCell(id));
+            Pov.InputOf(b).Clear();
+            Pov.OnOf(b).Clear();
+            foreach (string g in BoardGems(raw))
+            {
+                object inst = null;
+                try { inst = Pov.ParseInstance(g); } catch (Exception) { }
+                try
+                {
+                    object def = inst == null ? null : Pov.DefOf(inst);
+                    if (def != null && Pov.IsGranted(def))
+                    {
+                        string home = Pov.HomeOf(inst);
+                        if (home != null && !cells.Contains(home)) { cells[home] = inst; continue; }
+                    }
+                }
+                catch (Exception) { }   // ein seltsamer verliehener Gem laesst nicht das ganze Zuruecklegen scheitern: er kommt ins Gem-Inventar
+                res.Gems.Add(g);
+            }
+            res.NewBoard = Pov.SerializeBoard(b);
+            return res;
+        }
+
+        /// <summary>Gems ins Gem-Inventar: freie feste Plaetze, sonst Extra-Reihen. Nie Tasche, nie Boden. Schon vorhandene
+        /// Iids werden uebersprungen.</summary>
+        public static void IntoStash(GemStash stash, List<string> gems)
+        {
+            foreach (string g in gems)
+            {
+                if (string.IsNullOrEmpty(g) || stash.HasIid(GemStash.IidOfRaw(g))) continue;
+                int free = stash.FirstFree();
+                if (free >= 0) stash.Slots[free] = g;
+                else stash.AddOverflow(g);
+            }
+        }
+
         // ---- Sicherung und Wiederherstellung ----
 
         /// <summary>Der Charakter war mit Reihen unterwegs (Marker), wurde aber einmal ohne dieses Plugin geladen: PoV hat
@@ -161,7 +242,7 @@ namespace Senfdeckel.PoVGemRows
 
         // ---- Reparatur ----
 
-        /// <summary>Entfernt regelwidrige Gems (Sockel-Regeln, gesperrte Reihe) aus den Reihen und gibt ihre Rohtexte
+        /// <summary>Entfernt regelwidrige Gems (Sockel-Regeln, gesperrte Zellen, seit 2.0 auch Aura-Bereich und Auren in Reihen) aus den Reihen und gibt ihre Rohtexte
         /// zurueck. Verliehene Gems gehen in ihre home:-Zelle statt in die Liste.</summary>
         public static List<string> Repair(object board)
         {
@@ -174,7 +255,7 @@ namespace Senfdeckel.PoVGemRows
                 if (main != null)
                 {
                     int role = Pov.RoleOf(main);
-                    if (!Pov.IsOpen(board, mainId) || role == Pov.RoleSupport || role == Pov.RoleTrigger)
+                    if (!Pov.IsOpen(board, mainId) || role == Pov.RoleSupport || role == Pov.RoleTrigger || (role == Pov.RoleAura && !Pov.Malice(main)))
                     {
                         Evict(board, mainId, evicted);
                         main = null;
@@ -194,6 +275,14 @@ namespace Senfdeckel.PoVGemRows
                         casters.CurseCast = cc; casters.Trigger = tr; casters.MetaTrigger = mt;
                     }
                 }
+            }
+            // 2.0.0: Aura-Bereich (gesperrt oder falsche Rolle)
+            for (int k = 0; k < Rows.AuraCount; k++)
+            {
+                string a = Rows.AuraId(k), s = Rows.AuraSupportId(k);
+                object da = DefAt(cells, a), ds = DefAt(cells, s);
+                if (da != null && (!Pov.IsOpen(board, a) || Pov.RoleOf(da) != Pov.RoleAura)) Evict(board, a, evicted);
+                if (ds != null && (!Pov.IsOpen(board, s) || Pov.RoleOf(ds) != Pov.RoleSupport)) Evict(board, s, evicted);
             }
             return evicted;
         }
@@ -276,6 +365,24 @@ namespace Senfdeckel.PoVGemRows
         /// Reihen-Board. Der naechste Start versucht es wieder (kein Marker).</summary>
         public static bool SaveBlocked;
 
+        /// <summary>2.0.1 (Spieltest, Befund 4): PoV laedt das Board schon nach SetLocalPlayer (GemPlayer.Ensure), bevor
+        /// PlayerProfile.LoadPlayerData die Charakterdaten einliest. m_customData ist dann leer, und Player.Load leert es
+        /// nicht: ein dabei gesetzter Merker (ResetKey) bliebe stehen, das Zuruecklegen fiele beim echten Laden aus. Solange
+        /// die Daten fehlen, tun Load-Prefix, -Postfix und Save nichts; PoV laedt beim Spawnen ohnehin neu (Spawn-Postfix).</summary>
+        public static bool Waiting;
+
+        public static bool SaveAllowed { get { return !SaveBlocked && !Waiting; } }
+
+        /// <summary>Kern des Load-Prefix. ready = PlayerProfile.LoadPlayerData fuer diesen Spieler ist durch.</summary>
+        public static void BeforeLoadWhenReady(Dictionary<string, string> data, bool ready)
+        {
+            Waiting = !ready;
+            if (ready) BeforeLoad(data);
+        }
+
+        /// <summary>Spieler, dessen Charakterdaten zuletzt geladen wurden (PlayerProfile.LoadPlayerData).</summary>
+        static object readyPlayer;   // object: Player laedt offline (ohne Unity) nicht
+
         /// <summary>Vor PoVs Load: einmaliger Umzug eines Hex-Boards bzw. Wiederherstellung nach einem Lauf ohne Plugin.</summary>
         public static void BeforeLoad(Dictionary<string, string> data) { BeforeLoad(data, FromLegacy); }
 
@@ -314,7 +421,59 @@ namespace Senfdeckel.PoVGemRows
                 Log("Hex-Board umgezogen: " + res.Gems.Count + " Gems, " + res.Chisels + " Chisel, " + res.Homes.Count + " verliehene Gems zurueck",
                     res.Gems);
             }
+            if (Get(data, ResetKey) != "1")
+            {
+                string cur = Get(data, PtgbKey);
+                if (!string.IsNullOrEmpty(cur) && !IsLegacy(cur))
+                {
+                    ResetResult rr;
+                    try { rr = ResetV2(cur); }
+                    catch (Exception e)
+                    {
+                        SaveBlocked = true;
+                        if (PoVGemRowsPlugin.log != null)
+                            PoVGemRowsPlugin.log.LogError("Zuruecklegen der Gems (2.0) fehlgeschlagen; Board bis zum naechsten Start gesperrt: " + e);
+                        return;   // ohne ResetKey: der naechste Start versucht es wieder
+                    }
+                    GemStash stash = GemStash.Parse(Get(data, GemStash.Key));
+                    IntoStash(stash, rr.Gems);
+                    data[GemStash.Key] = stash.Serialize();
+                    data[PtgbKey] = data[BoardKey] = rr.NewBoard;
+                    if (rr.Chisels > 0) AddPending(data, rr.Chisels, new List<string>());
+                    Log("Gem Rows 2.0: " + rr.Gems.Count + " Gems ins Gem-Inventar zurueckgelegt, " + rr.Chisels + " Chisel kommen zurueck", rr.Gems);
+                }
+                data[ResetKey] = "1";
+            }
+            else RescueOldRows(data);
             if (!marker) data[MarkerKey] = "1";
+        }
+
+        /// <summary>Pruefbefund 2: Nach einem Lauf mit 1.x (Rueckweg, nicht unterstuetzt) koennen Gems in Zellen liegen, die
+        /// 2.0 nicht kennt (alte Reihen 9-10, r8/r9). PoVs Parse verwuerfe sie; sie kommen ins Gem-Inventar (erst das Inventar,
+        /// dann das Board). Rueckgabe: Zahl der Gems.</summary>
+        public static int RescueOldRows(Dictionary<string, string> data)
+        {
+            string cur = Get(data, PtgbKey);
+            if (string.IsNullOrEmpty(cur) || IsLegacy(cur)) return 0;
+            string[] p = cur.Split('|');
+            if (p.Length < 4) return 0;
+            var keep = new List<string>();
+            var gems = new List<string>();
+            foreach (string e in p[3].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = e.IndexOf('=');
+                string id = eq > 0 ? e.Substring(0, eq) : e;
+                if (eq > 0 && eq < e.Length - 1 && IsRowStyleId(id) && !Rows.IsBoardCell(id)) gems.Add(e.Substring(eq + 1));
+                else keep.Add(e);
+            }
+            if (gems.Count == 0) return 0;
+            p[3] = string.Join(";", keep.ToArray());
+            GemStash stash = GemStash.Parse(Get(data, GemStash.Key));
+            IntoStash(stash, gems);
+            data[GemStash.Key] = stash.Serialize();
+            data[PtgbKey] = data[BoardKey] = string.Join("|", p);
+            Warn("Gems in alten Reihen (Lauf mit 1.x): " + gems.Count + " ins Gem-Inventar gelegt");
+            return gems.Count;
         }
 
         /// <summary>Nach PoVs Load: regelwidrige Gems raus, Ergebnis sofort ins Profil (sonst kaemen sie beim naechsten
@@ -322,6 +481,11 @@ namespace Senfdeckel.PoVGemRows
         public static void AfterLoad(Dictionary<string, string> data, object state)
         {
             if (data == null || state == null) return;
+            // Pruefbefund 1: Umzug/Zuruecklegen gescheitert - PoV hat den Alt-Stand mit den 2.0-Zellen gelesen (alte Reihen
+            // fehlen im Speicher). Nichts davon ins Profil schreiben, der naechste Start versucht es mit dem Alt-Stand wieder.
+            if (SaveBlocked || Waiting) return;
+            string ur;
+            Unlocks.Mirror(state, UnlockState.Parse(data.TryGetValue(UnlockState.Key, out ur) ? ur : null));   // 2.0.0: offene Zellen nach dem Stand
             List<string> evicted = Repair(state);
             if (evicted.Count == 0) return;
             AddPending(data, 0, evicted);
@@ -399,6 +563,17 @@ namespace Senfdeckel.PoVGemRows
             return res;
         }
 
+        public const int ChiselNone = 0, ChiselBag = 1, ChiselPack = 2, ChiselQueue = 3;
+
+        /// <summary>2.0.2 (Spieltest 2.0.1, Hauptchat): Ziel eines Chisels - Tasche, dann ausgeruesteter Rucksack, dann PoVs
+        /// Liefer-Warteschlange (wartet, bis in der Tasche Platz ist); ChiselNone = bleibt ausstehend. Nie Boden.</summary>
+        public static int ChiselTo(Func<bool> bag, Func<bool> pack, Func<bool> queue)
+        {
+            if (bag()) return ChiselBag;
+            if (pack()) return ChiselPack;
+            return queue() ? ChiselQueue : ChiselNone;
+        }
+
         /// <summary>Tasche des Spielers und PoVs Liefer-Warteschlange; nie der Boden.</summary>
         class PlayerSink : IDeliverySink
         {
@@ -418,14 +593,17 @@ namespace Senfdeckel.PoVGemRows
                 return BagCells.Put(inv, Item(inst));
             }
             public bool ToQueue(string raw) { return Pov.Queue(p, "gem:" + raw); }
-            /// <summary>Chisel in die Tasche; ist sie voll, in PoVs Liefer-Warteschlange (wie PoV selbst bei versiegelten
-            /// Zellen). false = weder noch (bleibt ausstehend).</summary>
+            /// <summary>Chisel in die Tasche (PoVs CanAddItem/FindEmptySlot: sichtbare Reihen und Stapel); ist sie voll, in den
+            /// ausgeruesteten Rucksack (2.0.2), sonst in PoVs Liefer-Warteschlange (wie PoV selbst bei versiegelten Zellen).
+            /// false = nichts davon (bleibt ausstehend). Nie Boden.</summary>
             public bool Chisel()
             {
                 GameObject prefab = ObjectDB.instance == null ? null : ObjectDB.instance.GetItemPrefab(ChiselPrefab);
                 if (prefab == null) return false;
-                if (inv.CanAddItem(prefab, 1) && inv.AddItem(prefab, 1)) return true;
-                return Pov.Queue(p, "item:" + ChiselPrefab + ":1");
+                return ChiselTo(
+                    () => inv.CanAddItem(prefab, 1) && inv.AddItem(prefab, 1),
+                    () => { Inventory pack = Backpack.Equipped(p); return pack != null && pack != inv && pack.CanAddItem(prefab, 1) && pack.AddItem(prefab, 1); },
+                    () => Pov.Queue(p, "item:" + ChiselPrefab + ":1")) != ChiselNone;
             }
         }
 
@@ -489,7 +667,7 @@ namespace Senfdeckel.PoVGemRows
             object next = Pov.Copy(now);
             IDictionary cells = Pov.CellsOf(next);
             var keys = new List<string>();
-            foreach (DictionaryEntry e in cells) if (Rows.IsRowCell((string)e.Key)) keys.Add((string)e.Key);
+            foreach (DictionaryEntry e in cells) if (Rows.IsBoardCell((string)e.Key)) keys.Add((string)e.Key);
             foreach (string k in keys)
             {
                 object inst = cells[k];
@@ -499,7 +677,10 @@ namespace Senfdeckel.PoVGemRows
             }
             GemStash stash = GemStash.Load(p);
             for (int i = 0; i < stash.Count; i++)
-                if (!string.IsNullOrEmpty(stash.Slots[i]) && Pov.ParseInstance(stash.Slots[i]) != null) { gems.Add(stash.Slots[i]); stash.Slots[i] = ""; }
+            {
+                object si = string.IsNullOrEmpty(stash.Slots[i]) ? null : Pov.ParseInstance(stash.Slots[i]);
+                if (si != null && GemStash.BagRefusal(si) == null) { gems.Add(stash.Slots[i]); stash.Slots[i] = ""; }   // verliehene bleiben (Pruefbefund 6)
+            }
             // erst pending und Gem-Inventar schreiben, dann das Board: ein Absturz dazwischen verdoppelt hoechstens
             AddPending(p.m_customData, 0, gems);
             GemStash.Save(p, stash);
@@ -514,7 +695,7 @@ namespace Senfdeckel.PoVGemRows
         {
             if (PoVGemRowsPlugin.Dedicated || __0 == null) return;
             SaveBlocked = false;   // gilt je geladenem Charakter
-            try { BeforeLoad(__0.m_customData); }
+            try { BeforeLoadWhenReady(__0.m_customData, ReferenceEquals(__0, readyPlayer)); }
             catch (Exception e)
             {
                 SaveBlocked = true;
@@ -529,12 +710,12 @@ namespace Senfdeckel.PoVGemRows
             catch (Exception e) { PoVGemRowsPlugin.log.LogError("Reparatur fehlgeschlagen: " + e); }
         }
 
-        static bool SavePrefix() { return !SaveBlocked; }
+        static bool SavePrefix() { return SaveAllowed; }
 
         static void SavePostfix()
         {
             Player p = Player.m_localPlayer;
-            if (PoVGemRowsPlugin.Dedicated || p == null) return;
+            if (PoVGemRowsPlugin.Dedicated || p == null || !SaveAllowed) return;
             string ptgb = Get(p.m_customData, PtgbKey);
             if (!string.IsNullOrEmpty(ptgb) && !IsLegacy(ptgb)) p.m_customData[BoardKey] = ptgb;
         }
@@ -552,6 +733,8 @@ namespace Senfdeckel.PoVGemRows
             }
             catch (Exception e) { PoVGemRowsPlugin.log.LogError("Verteilen fehlgeschlagen: " + e); }
         }
+
+        static void ProfilePostfix(Player __0) { readyPlayer = __0; }
 
         static void TerminalPostfix()
         {
@@ -582,6 +765,8 @@ namespace Senfdeckel.PoVGemRows
         static int InstallHooks(Harmony h)
         {
             int n = 0;
+            // 2.0.1: zuerst, sonst liefe ein Board-Laden ohne Charakterdaten durch (siehe Waiting)
+            if (RowPatches.Patch(h, AccessTools.Method(typeof(PlayerProfile), "LoadPlayerData", new[] { typeof(Player) }), null, AccessTools.Method(typeof(Migration), "ProfilePostfix"), null)) n++;
             MethodBase load = Pov.M(Pov.GemPlayerType, "Load", new[] { typeof(Player) });
             if (RowPatches.Patch(h, load, AccessTools.Method(typeof(Migration), "LoadPrefix"), AccessTools.Method(typeof(Migration), "LoadPostfix"), null)) n++;
             if (RowPatches.Patch(h, Pov.M(Pov.GemPlayerType, "Save", Type.EmptyTypes), AccessTools.Method(typeof(Migration), "SavePrefix"), AccessTools.Method(typeof(Migration), "SavePostfix"), null)) n++;

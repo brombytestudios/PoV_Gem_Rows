@@ -4,6 +4,9 @@
 // Darum bekommt jede PoV-Methode, die Cells liest oder Neighbours/Adjacent aufruft, einen Transpiler auf unsere Fassung;
 // die Prefixe auf Neighbours/Adjacent bleiben fuer Aufrufe per Reflection.
 // Koordinaten: q = Sockel, r = 100 + 3 x Reihe. So ist auch nach PoVs Hex-Rechnung keine Zelle einer anderen Reihe benachbart.
+// Seit 2.0.0 (Entwurf A, Nutzer 05.12.2026): 8 Reihen zu 7 Sockeln (Haupt + 6 Supports), ab Start nur die Haupt-Sockel der
+// Reihen 1-6 offen; dazu der Aura-Bereich: 6 Aura-Plaetze "ra0".."ra5" und 6 Support-Plaetze "rb0".."rb5", alle 12 sind
+// untereinander Nachbarn (ein Support wirkt auf jede Aura dort). Was offen ist, spiegelt Unlocks in BoardState.Unlocked.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -16,7 +19,8 @@ namespace Senfdeckel.PoVGemRows
 {
     public static class Rows
     {
-        public const int RowCount = 10, SlotCount = 6, OpenRows = 3;
+        public const int RowCount = 8, SlotCount = 7, OpenRows = 6, AuraCount = 6;
+        public const int CellCount = RowCount * SlotCount + 2 * AuraCount;
 
         /// <summary>Nur waehrend des Umzugs: CellsNow() liefert PoVs Original-Hex-Zellen.</summary>
         public static bool LegacyMode;
@@ -41,31 +45,74 @@ namespace Senfdeckel.PoVGemRows
 
         public static bool IsRowCell(string id) { int r, s; return TryParse(id, out r, out s); }
 
+        public static string AuraId(int k) { return "ra" + k; }
+        public static string AuraSupportId(int k) { return "rb" + k; }
+
+        /// <summary>Aura-Bereich: "ra0".."ra5" (Aura, support = false) und "rb0".."rb5" (Support, support = true).</summary>
+        public static bool TryParseAura(string id, out bool support, out int k)
+        {
+            support = false; k = -1;
+            if (id == null || id.Length != 3 || id[0] != 'r' || (id[1] != 'a' && id[1] != 'b')) return false;
+            int n = id[2] - '0';
+            if (n < 0 || n >= AuraCount) return false;
+            support = id[1] == 'b'; k = n;
+            return true;
+        }
+
+        public static bool IsAuraCell(string id) { bool s; int k; return TryParseAura(id, out s, out k); }
+
+        /// <summary>Reihen- oder Aura-Zelle von Gem Rows.</summary>
+        public static bool IsBoardCell(string id) { return IsRowCell(id) || IsAuraCell(id); }
+
         public static Array CellsNow() { return LegacyMode ? Pov.OriginalCells() : RowCellArray(); }
 
         static Array RowCellArray()
         {
             if (rowCells != null) return rowCells;
-            Array a = Array.CreateInstance(Pov.CellType, RowCount * SlotCount);
+            Array a = Array.CreateInstance(Pov.CellType, CellCount);
+            int i = 0;
             for (int r = 0; r < RowCount; r++)
                 for (int s = 0; s < SlotCount; s++)
                 {
-                    object c = Pov.NewCell(Id(r, s), s, 100 + 3 * r, r < OpenRows, false);
-                    a.SetValue(c, r * SlotCount + s);
+                    object c = Pov.NewCell(Id(r, s), s, 100 + 3 * r, r < OpenRows && s == 0, false);
+                    a.SetValue(c, i++);
                     byId[Id(r, s)] = c;
+                }
+            for (int side = 0; side < 2; side++)
+                for (int k = 0; k < AuraCount; k++)
+                {
+                    string id = side == 0 ? AuraId(k) : AuraSupportId(k);
+                    object c = Pov.NewCell(id, k, 100 + 3 * (RowCount + side), false, false);
+                    a.SetValue(c, i++);
+                    byId[id] = c;
                 }
             rowCells = a;
             return a;
         }
 
         public static object RowCell(int row, int slot) { RowCellArray(); return byId[Id(row, slot)]; }
+        public static object AuraCell(int k, bool support) { RowCellArray(); return byId[support ? AuraSupportId(k) : AuraId(k)]; }
 
-        /// <summary>Ersatz fuer GemBoard.Neighbours: Reihen-Zellen -> gleiche Reihe, sonst PoVs Original.</summary>
+        /// <summary>Ersatz fuer GemBoard.Neighbours: Reihen-Zellen -> gleiche Reihe, Aura-Zellen -> ganzer Aura-Bereich,
+        /// sonst PoVs Original.</summary>
         public static object NeighboursOf(object c)
         {
             int row, slot;
-            if (!TryParse(Pov.CellId(c), out row, out slot)) return Original(mNeighbours, c);
+            string id = Pov.CellId(c);
+            bool aura = IsAuraCell(id);
+            if (!aura && !TryParse(id, out row, out slot)) return Original(mNeighbours, c);
             IList list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(Pov.CellType));
+            if (aura)
+            {
+                for (int side = 0; side < 2; side++)
+                    for (int k = 0; k < AuraCount; k++)
+                    {
+                        object n = AuraCell(k, side == 1);
+                        if (Pov.CellId(n) != id) list.Add(n);
+                    }
+                return list;
+            }
+            TryParse(id, out row, out slot);
             for (int s = 0; s < SlotCount; s++) if (s != slot) list.Add(RowCell(row, s));
             return list;
         }
@@ -73,8 +120,11 @@ namespace Senfdeckel.PoVGemRows
         /// <summary>Ersatz fuer GemBoard.Adjacent.</summary>
         public static bool AdjacentOf(object a, object b)
         {
+            string ia = Pov.CellId(a), ib = Pov.CellId(b);
+            bool auraA = IsAuraCell(ia), auraB = IsAuraCell(ib);
+            if (auraA || auraB) return auraA && auraB && ia != ib;
             int ra, sa, rb, sb;
-            bool rowA = TryParse(Pov.CellId(a), out ra, out sa), rowB = TryParse(Pov.CellId(b), out rb, out sb);
+            bool rowA = TryParse(ia, out ra, out sa), rowB = TryParse(ib, out rb, out sb);
             if (!rowA && !rowB) return (bool)Original(mAdjacent, a, b);
             return rowA && rowB && ra == rb && sa != sb;
         }
@@ -169,7 +219,7 @@ namespace Senfdeckel.PoVGemRows
         // Harmony: GemBoard.Neighbours(Cell c) fuer Aufrufe, die nicht transpiliert sind (Reflection, andere Mods)
         static bool NeighboursPrefix(object c, ref object __result)
         {
-            if (inOriginal || !IsRowCell(Pov.CellId(c))) return true;
+            if (inOriginal || !IsBoardCell(Pov.CellId(c))) return true;
             __result = NeighboursOf(c);
             return false;
         }
@@ -177,7 +227,7 @@ namespace Senfdeckel.PoVGemRows
         // Harmony: GemBoard.Adjacent(Cell a, Cell b)
         static bool AdjacentPrefix(object a, object b, ref bool __result)
         {
-            if (inOriginal || (!IsRowCell(Pov.CellId(a)) && !IsRowCell(Pov.CellId(b)))) return true;
+            if (inOriginal || (!IsBoardCell(Pov.CellId(a)) && !IsBoardCell(Pov.CellId(b)))) return true;
             __result = AdjacentOf(a, b);
             return false;
         }

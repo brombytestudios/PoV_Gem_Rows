@@ -38,7 +38,7 @@ public static partial class GemRowsTest
         Migration.LegacyResult res = Migration.FromLegacy(legacy);
         object nb = Pov.ParseBoard(res.NewBoard);
         Ok(res.Gems.Count == 2 && res.Gems.Contains(raws[0]) && res.Gems.Contains(raws[1]) && res.Chisels == 2
-            && Pov.CellsOf(nb).Count == 0 && Pov.IsOpen(nb, "r0s0") && !Pov.IsOpen(nb, "r3s0"),
+            && Pov.CellsOf(nb).Count == 0 && Pov.IsOpen(nb, "r5s0") && !Pov.IsOpen(nb, "r6s0") && !Pov.IsOpen(nb, "r0s1"),
             "FromLegacy_CountsGemsAndChisels (" + res.Gems.Count + " Gems, " + res.Chisels + " Chisel, neu " + res.NewBoard + ")");
 
         string[] parts = legacy.Split('|');
@@ -109,6 +109,7 @@ public static partial class GemRowsTest
         ran[Migration.MarkerKey] = "1";
         ran[Migration.PtgbKey] = hexWithGems;
         ran[Migration.BoardKey] = backup2;
+        ran[Migration.ResetKey] = "1";   // Charakter von 2.0 (Zuruecklegen schon erledigt)
         Migration.BeforeLoad(ran);
         List<string> pg2 = Migration.ParsePending(ran.ContainsKey(Migration.PendingKey) ? ran[Migration.PendingKey] : null, out ch);
         Ok(ran[Migration.PtgbKey] == backup2 && pg2.Count == 2 && pg2.Contains(hexRaws[1]) && pg2.Contains(hexRaws[2]),

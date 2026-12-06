@@ -9,6 +9,7 @@ using Senfdeckel.PoVGemRows;
 public static partial class GemRowsTest
 {
     internal static int installed;
+    internal static string argPov, argManaged, argCore;   // 2.0.1: Pfade fuer Cecil-Pruefungen (PoV-DLL, Valheim Managed)
 
     static partial void RunMore()
     {
@@ -27,9 +28,21 @@ public static partial class GemRowsTest
         TaskAttack();
         TaskBag();
         TaskSize();
+        TaskGrid();
+        TaskAuraCost();
+        TaskReset();
+        TaskMirror();
+        TaskConfig();
+        TaskLayout2();
+        TaskShop();
+        TaskChests(argPov, argManaged);
+        TaskDesignA();
     }
 
     static Type T(string n) { return pov.GetType(n, true); }
+
+    /// <summary>Oeffnet alle Reihen- und Aura-Zellen (Tests der Regeln ohne Freischaltung).</summary>
+    internal static object OpenAll(object b) { foreach (object c in Rows.CellsNow()) Pov.UnlockedOf(b).Add(Pov.CellId(c)); return b; }
 
     // PoVs Gem-Katalog laedt ausserhalb von Unity nicht (Valheim-Typen mit Standard-Schnittstellenmethoden). Die Tests bauen
     // darum Gems mit denselben Feldern nach; PoVs Regeln (Resolve, WhyNotFeed, Supports) laufen unveraendert darauf.
@@ -65,6 +78,7 @@ public static partial class GemRowsTest
         MakeDef("activate-hit", Pov.RoleTrigger, 0, 1 | 2 | 4, 0, true, null, false, false, false);
         MakeDef("plain-trigger", Pov.RoleTrigger, 0, 1 | 2 | 4, 0, false, null, false, false, false);   // Trigger ohne Meta
         MakeDef("wide", Pov.RoleSupport, 0, 0, 4, false, null, false, false, false);
+        MakeDef("aura-reach", Pov.RoleSupport, 0, 0, 8388608, false, null, false, false, false);   // Aura-Support (wie Far Reach)
         MakeDef("meta-spare", Pov.RoleSupport, 0, 0, 0, true, null, false, false, false);
         object rune = MakeDef("rune-aura", Pov.RoleAura, 512 | 8388608, 0, 0, false, null, false, false, false);
         ((List<KeyValuePair<string, float>>)Pov.GemDefType.GetField("Params").GetValue(rune)).Add(new KeyValuePair<string, float>("capacity", 3f));

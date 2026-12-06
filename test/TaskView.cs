@@ -20,7 +20,7 @@ public static partial class GemRowsTest
 
         // 1. Leuchten: Supports, die den Haupt-Gem laut PoV unterstuetzen (Node.Supports), und der Trigger, der ihn ausloest
         // (Node.Input); ein unpassender Support (wide neben einer Aura) leuchtet nicht, nichts leuchtet ueber Reihen hinweg.
-        object b = Pov.FreshBoard();
+        object b = OpenAll(Pov.FreshBoard());
         Pov.CellsOf(b)["r0s0"] = Inst("spell-area");
         Pov.CellsOf(b)["r0s1"] = Inst("activate-hit");
         Pov.CellsOf(b)["r0s2"] = Inst("wide");
@@ -42,7 +42,7 @@ public static partial class GemRowsTest
         }
         // Nur eingeschaltete Gems reservieren (BoardState.On, sonst "Switched off"); die ausgeschaltete Aura in Reihe 3 rechnet
         // PoV zwar aus (Node.Reserve), zaehlt sie aber nicht mit, also darf auch die Reihe sie nicht zeigen.
-        object rb = Pov.FreshBoard();
+        object rb = OpenAll(Pov.FreshBoard());
         Pov.CellsOf(rb)["r0s0"] = Inst("res-aura");
         Pov.CellsOf(rb)["r1s0"] = Inst("aura-curses");
         Pov.CellsOf(rb)["r1s1"] = Inst("curse-time");
@@ -68,7 +68,7 @@ public static partial class GemRowsTest
 
         // 2. Support aus dem Gem-Inventar: Haupt-Gems, die er unterstuetzen koennte (PoVs GemBoard.Supports), und freie, offene
         // Plaetze in diesen Reihen; gesperrte Reihen nicht.
-        object tb = Pov.FreshBoard();
+        object tb = OpenAll(Pov.FreshBoard());
         Pov.CellsOf(tb)["r0s0"] = Inst("spell-area");
         Pov.CellsOf(tb)["r0s1"] = Inst("wide");
         Pov.CellsOf(tb)["r1s0"] = Inst("rune-aura");
@@ -88,7 +88,7 @@ public static partial class GemRowsTest
             && RowView.Candidate("", "", null) == null, "View_CandidateOrder");
 
         // Zusammen: Ziele des Gems in der Hand ueberdecken das Leuchten, sonst bleibt es; ohne Gem in der Hand nur das Leuchten.
-        object lb = Pov.FreshBoard();
+        object lb = OpenAll(Pov.FreshBoard());
         Pov.CellsOf(lb)["r0s0"] = Inst("spell-area");
         Pov.CellsOf(lb)["r0s1"] = Inst("activate-hit");
         Pov.CellsOf(lb)["r0s2"] = Inst("wide");

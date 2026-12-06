@@ -25,10 +25,12 @@ namespace Senfdeckel.PoVGemRows
         static FieldInfo fGiDef, fGiIid, fGiRank, fDefId, fDefRole, fDefMeta, fDefCurseHost, fDefMalice;
         static FieldInfo fNodeCell, fNodeGem, fNodeState, fNodeWhy, fNodeInput, fNodeSupports, fSchemeNodes;
         static PropertyInfo pGiRaw, pDefGranted, pDefSpell, pDefCurse, pSchemeOver;
+        static PropertyInfo pProgressCurrent;
+        static FieldInfo fProgressLevel;
         static FieldInfo fNodeCurses, fNodeReserve, fSchemeReserved, fNodeEffects, fNodeSupporting;
         static MethodInfo mSupportsDef;
         static MethodInfo mFresh, mParse, mSerialize, mCopy, mIsOpen, mAt, mGiParse, mFind, mItemOf, mInstanceOf, mIsChisel,
-            mState, mValidate, mAdopt, mRefuse, mL, mCellOf, mResolve, mIsHome, mRemove, mHomeOf, mQueue;
+            mState, mValidate, mAdopt, mRefuse, mL, mCellOf, mResolve, mIsHome, mRemove, mHomeOf, mQueue, mReserveOf;
 
         public static MethodInfo M(Type t, string name) { return t == null ? null : AccessTools.Method(t, name); }
         public static MethodInfo M(Type t, string name, Type[] args) { return t == null ? null : AccessTools.Method(t, name, args); }
@@ -92,6 +94,10 @@ namespace Senfdeckel.PoVGemRows
             mIsHome = Need(M(GemBoardType, "IsHome", new[] { typeof(string) }), "GemBoard.IsHome");
             mHomeOf = Need(M(GemBoardType, "HomeOf", new[] { GemInstanceType }), "GemBoard.HomeOf(GemInstance)");
             mResolve = Need(M(GemBoardType, "Resolve"), "GemBoard.Resolve");
+            mReserveOf = Need(M(GemBoardType, "ReserveOf", new[] { NodeType, typeof(float), typeof(float) }), "GemBoard.ReserveOf(Node,float,float)");
+            // 2.0.0: Stufe des Charakters fuer die Freischaltung (PassiveTree.Progress.Current.Level)
+            Type progress = T("PassiveTree.Progress");
+            if (progress != null) { pProgressCurrent = P(progress, "Current"); fProgressLevel = F(progress, "Level"); }
             if (mResolve != null && mResolve.GetParameters().Length != 5) miss.Add("GemBoard.Resolve(5 Parameter)");
             return miss.Count == 0 ? null : string.Join(", ", miss.ToArray());
         }
@@ -123,6 +129,12 @@ namespace Senfdeckel.PoVGemRows
         public static string Validate(object now, object next) { return (string)mValidate.Invoke(null, new object[] { now, next }); }
         public static void Adopt(object next) { mAdopt.Invoke(null, new object[] { next }); }
         public static string Refuse(string why) { return (string)mRefuse.Invoke(null, new object[] { why }); }
+        /// <summary>Stufe des Charakters (PoVs Progress.Current.Level); -1 = noch kein Spieler.</summary>
+        public static int CharacterLevel()
+        {
+            object cur = pProgressCurrent == null ? null : pProgressCurrent.GetValue(null, null);
+            return cur == null || fProgressLevel == null ? -1 : (int)fProgressLevel.GetValue(cur);
+        }
         /// <summary>PoVs GemPlayer.Remove: Gem aus der Zelle in die Tasche (verliehene Gems in ihre Ablage).</summary>
         public static string RemoveFromBoard(string cell) { return (string)mRemove.Invoke(null, new object[] { cell }); }
 
@@ -135,6 +147,7 @@ namespace Senfdeckel.PoVGemRows
             catch (Exception e) { PoVGemRowsPlugin.log.LogWarning("GemPlayer.Queue: " + e.GetBaseException().Message); return false; }
         }
         public static MethodInfo ResolveMethod { get { return mResolve; } }
+        public static MethodInfo ReserveOfMethod { get { return mReserveOf; } }
         public static object Resolve(object b, float capacity, float rawMaxEitr, float efficiency, float fullEitr)
         { return mResolve.Invoke(null, new object[] { b, capacity, rawMaxEitr, efficiency, fullEitr }); }
 

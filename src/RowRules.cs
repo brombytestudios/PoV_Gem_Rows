@@ -1,7 +1,8 @@
 // PoV Gem Rows: Sockel-Regeln der Reihen (Entwurf Abschnitt 4) und Kapazitaet aus.
 // Sockel 0 = Haupt-Gem (Technik, Aura, Effekt, verliehen; kein Support, kein Trigger).
 // Sockel 1-5: Supports immer; ein Trigger nur neben einem Effekt; Curse Cast nur neben einem Fluch; Flueche nur neben
-// Circle of Malice. Hoechstens ein Werfer (Trigger oder Curse Cast) je Reihe, ausser Curse Cast + Meta-Trigger. Ohne Haupt-Gem ist jeder dieser Sockel-Gems
+// Circle of Malice. Seit 2.0.0: Auren nur im Aura-Bereich (ra0-5), dort Supports nur in rb0-5; Circle of Malice darf als Haupt-Gem
+// in eine Reihe. Hoechstens ein Werfer (Trigger oder Curse Cast) je Reihe, ausser Curse Cast + Meta-Trigger. Ohne Haupt-Gem ist jeder dieser Sockel-Gems
 // erlaubt (man baut die Reihe Schritt fuer Schritt).
 using System.Collections;
 using HarmonyLib;
@@ -11,7 +12,8 @@ namespace Senfdeckel.PoVGemRows
     public static class RowRules
     {
         public const string Main = "gemrows.refuse.main", Socket = "gemrows.refuse.socket", Trigger = "gemrows.refuse.trigger",
-            CurseCast = "gemrows.refuse.cursecast", Curse = "gemrows.refuse.curse", Caster = "gemrows.refuse.caster";
+            CurseCast = "gemrows.refuse.cursecast", Curse = "gemrows.refuse.curse", Caster = "gemrows.refuse.caster",
+            AuraMain = "gemrows.refuse.aura-main", AuraSlot = "gemrows.refuse.aura-slot", AuraSupport = "gemrows.refuse.aura-support";
 
         public static string Text(string key)
         {
@@ -23,6 +25,9 @@ namespace Senfdeckel.PoVGemRows
                 case CurseCast: return Pov.L(key, "Curse Cast here needs a curse as the row's main gem");
                 case Curse: return Pov.L(key, "Curses go beside Circle of Malice only");
                 case Caster: return Pov.L(key, "A row takes one trigger or Curse Cast (Curse Cast may add one meta trigger)");
+                case AuraMain: return Pov.L(key, "Auras go to the aura area below the rows");
+                case AuraSlot: return Pov.L(key, "This place takes an aura only");
+                case AuraSupport: return Pov.L(key, "This place takes a support for the auras only");
                 default: return key;
             }
         }
@@ -49,6 +54,7 @@ namespace Senfdeckel.PoVGemRows
                 {
                     int role = Pov.RoleOf(main);
                     if (role == Pov.RoleSupport || role == Pov.RoleTrigger) return Main;
+                    if (role == Pov.RoleAura && !Pov.Malice(main)) return AuraMain;   // 2.0.0: Auren in den Aura-Bereich
                 }
                 var casters = new Casters();
                 for (int s = 1; s < Rows.SlotCount; s++)
@@ -59,6 +65,13 @@ namespace Senfdeckel.PoVGemRows
                     if (why != null) return why;
                 }
                 if (casters.TooMany) return Caster;
+            }
+            for (int k = 0; k < Rows.AuraCount; k++)
+            {
+                object a = DefAt(cells, Rows.AuraId(k));
+                if (a != null && Pov.RoleOf(a) != Pov.RoleAura) return AuraSlot;
+                object s = DefAt(cells, Rows.AuraSupportId(k));
+                if (s != null && Pov.RoleOf(s) != Pov.RoleSupport) return AuraSupport;
             }
             return null;
         }

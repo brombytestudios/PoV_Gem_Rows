@@ -14,7 +14,13 @@ namespace Senfdeckel.PoVGemRows
 {
     public class GemStash
     {
-        public const int Size = 24, RowSize = 6;
+        /// <summary>Seit 1.0.5 (Wunsch des Nutzers 05.12.: "richtiges Inventar raster mit 8x4") 8 x 4 Plaetze, Extra-Reihen zu 8.
+        /// Seit 2.0.0 8 x 6 = 48 (alle Gems kommen einmal zurueck); Format v2 bleibt, ein 1.x-Stand mit Extra-Plaetzen rueckt ein.</summary>
+        public const int Size = 48, RowSize = 8;
+        /// <summary>Bis 1.0.4: 24 Plaetze zu 6 je Reihe, Extra-Reihen zu 6, gespeichert ohne Kennung.</summary>
+        public const int OldSize = 24, OldRowSize = 6;
+        /// <summary>Kennung vorn im gespeicherten Text (seit 1.0.5). Ein Gem-Rohtext enthaelt immer '~', kann also nie so heissen.</summary>
+        public const string Version = "v2";
         public const string Key = "senfdeckel.gemrows.stash";
         public readonly List<string> Slots = new List<string>();
 
@@ -24,12 +30,34 @@ namespace Senfdeckel.PoVGemRows
         {
             var s = new GemStash();
             string[] parts = string.IsNullOrEmpty(raw) ? new string[0] : raw.Split('|');
-            for (int i = 0; i < Math.Max(Size, parts.Length); i++) s.Slots.Add(i < parts.Length ? parts[i] : "");
+            if (parts.Length > 0 && parts[0] == Version)
+                for (int i = 1; i < parts.Length; i++) s.Slots.Add(parts[i]);
+            else s.FromOld(parts);
             s.Normalize();
             return s;
         }
 
-        public string Serialize() { Normalize(); return string.Join("|", Slots.ToArray()); }
+        /// <summary>Alter Stand (bis 1.0.4): jeder Gem behaelt Reihe und Spalte (alter Index r*6+c -> r*8+c); alte Extra-Gems
+        /// kommen auf die ersten freien Plaetze (die neuen Spalten 7 und 8), was dann noch uebrig ist, auf Extra-Reihen zu 8.</summary>
+        void FromOld(string[] parts)
+        {
+            for (int i = 0; i < Size; i++) Slots.Add("");
+            var extra = new List<string>();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (string.IsNullOrEmpty(parts[i])) continue;
+                if (i < OldSize) Slots[i / OldRowSize * RowSize + i % OldRowSize] = parts[i];
+                else extra.Add(parts[i]);
+            }
+            foreach (string g in extra)
+            {
+                int free = FirstFree();
+                if (free >= 0) Slots[free] = g;
+                else AddOverflow(g);
+            }
+        }
+
+        public string Serialize() { Normalize(); return Version + "|" + string.Join("|", Slots.ToArray()); }
 
         /// <summary>Extra-Gems in frei gewordene feste Plaetze, leere Extra-Reihen weg, Extra-Plaetze auf ganze Reihen.</summary>
         public void Normalize()
@@ -99,6 +127,16 @@ namespace Senfdeckel.PoVGemRows
 
         static string Why(string key, string english) { return Pov.Refuse(Pov.L(key, english)); }
 
+        /// <summary>2.0.1 (Spieltest, Befund 4): Tooltip fuer einen Gem, den das Spiel nicht mehr kennt (Mod entfernt oder Gem
+        /// gestrichen, z. B. senf-capacity seit Gem Extensions 2.0). Er bleibt liegen; null = leerer Platz.</summary>
+        public static string UnknownTip(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return null;
+            int cut = raw.IndexOf('~');
+            string id = cut > 0 ? raw.Substring(0, cut) : raw;
+            return string.Format(Pov.L("gemrows.unknown.tip", "Unknown gem \"{0}\": it no longer exists in the game (its mod was removed or changed). It stays here and takes no effect."), id);
+        }
+
         public static string SwapSlots(int a, int b)
         {
             Player p = Player.m_localPlayer;
@@ -142,6 +180,14 @@ namespace Senfdeckel.PoVGemRows
             return true;
         }
 
+        /// <summary>Pruefbefund 6: null = darf als Item in die Tasche; verliehene Gems nie (das waere eine zweite, echte Kopie
+        /// neben der Leihgabe der Waffe). Rueckgabe: Uebersetzungsschluessel.</summary>
+        public static string BagRefusal(object inst)
+        {
+            object def = inst == null ? null : Pov.DefOf(inst);
+            return def != null && Pov.IsGranted(def) ? "gemrows.refuse.granted-bag" : null;
+        }
+
         /// <summary>Gem von einem Platz in die Tasche. Seit 1.0.4 ueber eine freie sichtbare Zelle (BagCells) statt
         /// CanAddItem, das unter PoV 7 Items statt Zellen zaehlt; der Platz wird erst geleert, wenn der Gem in der Tasche liegt.</summary>
         public static string ToBag(int slot)
@@ -152,6 +198,7 @@ namespace Senfdeckel.PoVGemRows
             if (slot < 0 || slot >= s.Count || string.IsNullOrEmpty(s.Slots[slot])) return "empty";
             object inst = Pov.ParseInstance(s.Slots[slot]);
             if (inst == null) return Why("gemrows.unknown", "This gem no longer exists in the game");
+            if (BagRefusal(inst) != null) return Why(BagRefusal(inst), "Granted gems stay with their weapon: place it in a row");
             ItemDrop.ItemData item = Pov.ItemOf(inst);
             Inventory inv = p.GetInventory();
             if (item == null || !TakeOut(s, slot, () => BagCells.Put(inv, item))) return Why("gemrows.bag-full", "No room in the bag");
@@ -167,10 +214,10 @@ namespace Senfdeckel.PoVGemRows
             if (now == null) return "no player";
             GemStash s = Load(p);
             if (slot < 0 || slot >= s.Count || string.IsNullOrEmpty(s.Slots[slot])) return "empty";
-            if (!Rows.IsRowCell(cellId)) return "no row";
+            if (!Rows.IsBoardCell(cellId)) return "no row";
             object inst = Pov.ParseInstance(s.Slots[slot]);
             if (inst == null) return Why("gemrows.unknown", "This gem no longer exists in the game");
-            if (!Pov.IsOpen(now, cellId)) return Why("gem.refuse.locked", "The cell is locked: a Awakening Chisel opens it");
+            if (!Pov.IsOpen(now, cellId)) return Why("gemrows.refuse.locked", "This cell is locked: unlock it in the bar above the rows (level and items of its biome)");
             string iid = Pov.IidOf(inst);
             foreach (DictionaryEntry e in Pov.CellsOf(now))
                 if (e.Value != null && Pov.IidOf(e.Value) == iid)
