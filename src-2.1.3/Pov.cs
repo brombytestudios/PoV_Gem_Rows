@@ -244,6 +244,30 @@ namespace Senfdeckel.PoVGemRows
             return string.IsNullOrEmpty(f) ? DefId(def) : f;
         }
         public static int RoleOf(object def) { return Convert.ToInt32(fDefRole.GetValue(def)); }
+
+        static PropertyInfo pDefOnButton;
+        static FieldInfo fDefReplaces;
+        static bool buttonBound;
+        static void BindButton()
+        {
+            if (buttonBound) return;
+            buttonBound = true;
+            pDefOnButton = AccessTools.Property(GemDefType, "OnButton");
+            fDefReplaces = AccessTools.Field(GemDefType, "Replaces");
+        }
+        /// <summary>2.1.3: Loest der Gem ueber eine Angriffstaste aus (PoVs GemDef.OnButton: Technik, oder Zauber mit Replaces)?
+        /// Nicht Teil von Bind(): fehlt das Mitglied, gilt false (nur Hinweistexte haengen daran).</summary>
+        public static bool OnButton(object def)
+        {
+            BindButton();
+            return def != null && pDefOnButton != null && (bool)pDefOnButton.GetValue(def, null);
+        }
+        /// <summary>2.1.3: Welche Taste der Gem ersetzt (PoVs ActionSlot als Zahl: 0 keine, 1 Angriff, 2 Zweitangriff, ...).</summary>
+        public static int ReplacesOf(object def)
+        {
+            BindButton();
+            return def == null || fDefReplaces == null ? 0 : Convert.ToInt32(fDefReplaces.GetValue(def));
+        }
         public static bool IsSpell(object def) { return (bool)pDefSpell.GetValue(def, null); }
         public static bool IsCurse(object def) { return (bool)pDefCurse.GetValue(def, null); }
         public static bool IsGranted(object def) { return (bool)pDefGranted.GetValue(def, null); }

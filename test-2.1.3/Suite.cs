@@ -42,6 +42,8 @@ public static partial class GemRowsTest
         TaskDesignA();
         TaskPov712();   // 2.0.5: PoV 7.1.2 (Transpiler-Stellen, Patch-Ziele, Hotbar-Binds, Lektionen)
         TaskPov721();   // 2.0.6: PoV 7.2.1 (GemCast.Build, Hotbar-Sockel, Speichern, SeneaL-Bridge 4.8.2)
+        TaskHints();    // 2.1.3: Hinweistexte (Rechtsklick legt ins Gem-Inventar) und Meldung am Hotbar-Sockel
+        TaskLesson();   // 2.1.3 fuer PoV 7.3.0: erste Gem-Lektion, Gem-Karte, Sockel-Rechtsklick, Reserve, Murder
     }
 
     static Type T(string n) { return pov.GetType(n, true); }
@@ -60,7 +62,8 @@ public static partial class GemRowsTest
         t.GetField("Id").SetValue(d, id);
         t.GetField("Name").SetValue(d, id);
         t.GetField("Role").SetValue(d, Enum.ToObject(t.GetField("Role").FieldType, role));
-        t.GetField("Tags").SetValue(d, Enum.ToObject(t.GetField("Tags").FieldType, tags));
+        // Pruefung PoV 7.3.0 (07.12.2026): GemDef.Tags ist dort eine Property (Feld OwnTags, Getter = GemTagRows.Of(OwnTags)); bis 7.2.1 ein Feld.
+        { FieldInfo ft = t.GetField("Tags") ?? t.GetField("OwnTags"); ft.SetValue(d, Enum.ToObject(ft.FieldType, tags)); }
         t.GetField("Provides").SetValue(d, Enum.ToObject(t.GetField("Provides").FieldType, provides));
         t.GetField("Accepts").SetValue(d, Enum.ToObject(t.GetField("Accepts").FieldType, accepts));
         t.GetField("Meta").SetValue(d, meta);

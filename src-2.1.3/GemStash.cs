@@ -230,6 +230,7 @@ namespace Senfdeckel.PoVGemRows
             IDictionary cells = Pov.CellsOf(next);
             object prev = cells.Contains(cellId) ? cells[cellId] : null;
             if (prev != null && Pov.IsGranted(Pov.DefOf(prev))) return Why("gemrows.refuse.granted", "Granted gems stay in their own cell");
+            if (prev != null && Lesson.Pinned(prev)) return Pov.Refuse(Lesson.PinnedWhy());   // 2.1.3: PoVs Lektions-Gem bleibt im Board
             if (prev != null && PovUi.CombatLocked(p)) return CombatWhy();
             cells[cellId] = inst;
             Pov.InputOf(next).Remove(cellId);
@@ -258,6 +259,9 @@ namespace Senfdeckel.PoVGemRows
             else if (!TakesNew(slot)) return ExtraWhy();
             if (Pov.IsGranted(Pov.DefOf(inst)) || slot < 0 || !string.IsNullOrEmpty(s.Slots[slot])) return Pov.RemoveFromBoard(cellId);
             if (PovUi.CombatLocked(p)) return CombatWhy();
+            // 2.1.3: der Skill-Gem von PoVs erster Gem-Lektion bleibt bis zu ihrem Ende im Board (GemStarter.Pinned, wie PoVs
+            // eigenes Remove); im Gem-Inventar saehe PoV ihn sonst als verloren an und beendete die Lektion
+            if (Lesson.Pinned(inst)) return Pov.Refuse(Lesson.PinnedWhy());
             object next = Pov.Copy(now);
             Pov.CellsOf(next).Remove(cellId);
             Pov.InputOf(next).Remove(cellId);

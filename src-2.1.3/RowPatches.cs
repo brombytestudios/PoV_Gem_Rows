@@ -27,6 +27,8 @@ namespace Senfdeckel.PoVGemRows
             n += RowPanel.Install(h);
             n += ChestDraw.Install(h);
             n += HotbarBind.Install(h);   // 2.0.5: nur Diagnose zu PoVs Hotbar-Binds (PoV 7.1.1+), nie Abbruch
+            n += RowHints.Install(h);     // 2.1.3: Tooltip-Zeilen (Rechtsklick, Skills auf einer anderen Taste), nie Abbruch
+            n += Lesson.Install(h);       // 2.1.3: PoVs erste Gem-Lektion (zwei Plaetze im Aura-Bereich), nie Abbruch
             return n;
         }
 

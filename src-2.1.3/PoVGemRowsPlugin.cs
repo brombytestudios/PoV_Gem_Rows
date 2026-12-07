@@ -28,6 +28,17 @@
 // eine Aura (AuraLinks.SingleTarget, leicht zu ergaenzen). Standard ist die erste Aura der Reihe (eingeschaltete zuerst), ein
 // Klick in der Zielwahl verlegt das Ziel. Ziel-Mengen aus 2.1.0/2.1.1 wirken als ein Ziel und werden beim Zeichnen des Fensters
 // gekuerzt. Gebaut aus src-2.1.2\ (Build-PoVGemRows-2.1.2.ps1).
+// 2.1.3 (Befund 07.12.2026, Docs\Hotbar-Sockel-Befund.md: ein Mitspieler zog Fan of Knives auf einen Hotbar-Sockel, danach war
+// der Gem nicht mehr aktiv): Ein Gem, der ueber einem Hotbar-Sockel losgelassen wird, bleibt, wo er ist, und der Spieler liest,
+// warum er nicht hineingeht (PoVs Sockel nimmt nur Gems des Erstangriffs; fuer alle anderen fiel der Gem bisher wortlos als Item
+// in die Tasche). Kopfzeile und Tooltip sagen, was der Rechtsklick hier wirklich tut (ins Gem-Inventar, nicht "on the cursor");
+// Skills auf einer anderen Taste (Zweitangriff, Block, ...) tragen den Hinweis "<Taste>: needs no hotbar socket", und ein Linksklick
+// auf so einen Gem in der Reihe sagt es ebenfalls (RowHints.cs, HotbarSocket.cs). Nur Spieler-Seite.
+// Fuer Version 2.1.0 (PoV 7.3.0, Nutzer 07.12.2026 "Lektions-Gem frueh zulassen"): PoVs erste Gem-Lektion laeuft unter Gem Rows
+// durch - Aura-Platz 1 und sein Support-Platz nehmen vor dem ersten Spalten-Schritt die beiden Lektions-Gems (Lesson.cs); PoVs
+// neue Gem-Karte zeigt keine Kapazitaet (RowHints.CardPostfix); Diagnosezeile fuer den Rechtsklick auf einen Sockel
+// (HotbarBind.NoUsePostfix). Die Aura-Anzeige liest wie bisher PoVs berechnete Reserve (unter 7.3.0 +20 % je Support).
+// Gebaut aus src-2.1.3\ (Build-PoVGemRows-2.1.3.ps1); laeuft unter PoV 7.3.0, 7.2.1, 7.1.2 und 7.0.2.
 // Entwurf: Docs\GemReihen.md, Bauplan: Docs\GemReihen-Plan.md. PoV nur per Reflection/Harmony.
 // Gebaut mit csc (.NET Framework 4, C# 5): Tools\PoVGemRows\Build-PoVGemRows.ps1
 using System;
@@ -45,7 +56,7 @@ namespace Senfdeckel.PoVGemRows
     {
         public const string PluginGuid = "senfdeckel.povgemrows";
         public const string PluginName = "PoV Gem Rows";
-        public const string PluginVersion = "2.1.2";
+        public const string PluginVersion = "2.1.3";
         public const string PovGuid = "treextr.pathofvalheiman", JotunnGuid = "com.jotunn.jotunn";
 
         public static ManualLogSource log;

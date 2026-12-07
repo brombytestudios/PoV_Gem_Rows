@@ -1,6 +1,7 @@
 // PoV Gem Rows 2.1.0: Ziele je Support im Aura-Bereich - Wirkung, Ansicht und Bedienung als reine Rechnung (offline testbar).
 // Wirkung: Rows.NeighboursOf/AdjacentOf fragen Linked(), solange GemBoard.Resolve laeuft (Board aus AuraCost.Current). PoV
-// verknuepft dann nur die gewaehlten Paare; seine Tag-Regel (GemBoard.Supports), die 5 Eitr je Support-Verbindung und Gem
+// verknuepft dann nur die gewaehlten Paare; seine Tag-Regel (GemBoard.Supports), der Reserve-Aufschlag je Support-Verbindung
+// (bis PoV 7.2.1 fest 5 Eitr, ab 7.3.0 +20 % der Aura-Reserve; beides rechnet PoVs GemBoard.ReserveOf aus Node.Supports) und Gem
 // Extensions' Support-Aufschlaege (alle ueber Node.Supports) folgen von selbst. Resolve laeuft nur fuer das eigene Board
 // (GemPlayer.ResolveNow und Validate), deshalb reicht die Zuordnung des lokalen Spielers.
 // 2.1.2: Ein-Ziel-Supports (SingleTarget: Battle Hymn, Following Wind) - hoechstens eine Aura je Support, siehe Target().

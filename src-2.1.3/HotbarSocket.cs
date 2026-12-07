@@ -13,6 +13,16 @@
 // 3. Take sucht die freie Zelle fuer einen verliehenen Gem nur unter den Haupt-Sockeln der Reihen (rXs0): ein Angriffs-Gem darf in
 //    keinen Support-Sockel und nicht in den Aura-Bereich (RowRules lehnte das sonst mit "nur Supports" ab).
 // Jede Ausloesung schreibt eine Zeile "Hotbar-Bind: Sockel ...".
+// 2.1.3 (Befund 07.12.2026, Docs\Hotbar-Sockel-Befund.md): Punkt 2 griff beim Ziehen nie, und nicht bindbare Gems gingen verloren.
+// PoV schaltet den Faenger eines Sockels (Mini.press, Catch) nur ein, wenn der getragene Gem bindbar ist (Mini.Show: enabled =
+// armed || CanTake). Fuer jeden anderen Gem - Skills des Zweitangriffs wie Fan of Knives, Supports, Auren, Trigger, Gems aus dem
+// Gem-Inventar - bekommt der Sockel das Loslassen gar nicht (Unity schickt OnDrop nur an eingeschaltete Komponenten). Es bleibt
+// HexView.OnEndDrag: kein Hex unter dem Zeiger -> Dropped(Zelle, null) -> der Zeiger liegt ausserhalb des Gem-Fensters ->
+// GemPlayer.Remove. Der Gem verliess also die Reihe und lag als Item in der Tasche (aus dem Gem-Inventar: GemStash.ToBag), ohne
+// Meldung. Wer Fan of Knives "in die Hotbar legen" wollte, hatte ihn danach nicht mehr aktiv.
+// 4. Ein Prefix auf HexView.OnEndDrag merkt sich, ob der Zeiger beim Loslassen ueber einem Sockel der Tasche liegt (das Objekt
+//    unter dem Zeiger haengt an einem Mini, nicht an der HUD-Leiste). Dann fuehrt RowPanel.DroppedPrefix PoVs Dropped nicht aus:
+//    der Gem bleibt, wo er ist, und der Spieler liest, warum er nicht in den Sockel geht (RowHints.SocketRefusal).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -31,6 +41,28 @@ namespace Senfdeckel.PoVGemRows
         public static bool Swallow(string from, string to, string socketCell, int socketFrame, int frame)
         {
             return to == null && from != null && socketCell != null && from == socketCell && frame == socketFrame;
+        }
+
+        /// <summary>2.1.3: PoVs Dropped(from, to) nach einem Loslassen ueber einem Sockel, das der Sockel selbst nicht bekam (sein
+        /// Faenger ist fuer nicht bindbare Gems aus): to == null hiesse fuer PoV "aus dem Fenster gezogen" (Gem in die Tasche).
+        /// overCell/overFrame = gezogene Zelle und Bild, die EndDragPrefix ueber einem Sockel sah.</summary>
+        public static bool KeepOnSocket(string from, string to, string overCell, int overFrame, int frame)
+        {
+            return to == null && from != null && overCell != null && from == overCell && frame == overFrame;
+        }
+
+        /// <summary>2.1.3: Zeile, wenn ein Gem ueber einem Sockel losgelassen wurde und liegen bleibt (kind = RowHints.Kind...).</summary>
+        public static string ReleaseLine(int col, string gem, string from, int kind)
+        {
+            string why;
+            switch (kind)
+            {
+                case RowHints.KindStash: why = "Gem-Inventar, nicht gebunden (erst in eine Reihe legen)"; break;
+                case RowHints.KindKey: why = "Skill auf einer anderen Taste (Zweitangriff, Block, ...), braucht keinen Sockel"; break;
+                case RowHints.KindNoSkill: why = "PoV bindet ihn nicht (kein Angriffs-Gem)"; break;
+                default: why = "bindbar, aber PoVs Sockel nahm ihn nicht"; break;
+            }
+            return HotbarBind.Tag + "Sockel " + Slot(col) + " (Loslassen): " + (gem ?? "?") + " aus " + (from ?? "?") + ": " + why + ", der Gem bleibt liegen";
         }
 
         /// <summary>Darf der getragene Gem in einen Sockel? Gem-Inventar-Plaetze nie (nicht im Board).</summary>
@@ -109,8 +141,9 @@ namespace Senfdeckel.PoVGemRows
         };
 
         static bool bound;
-        static MethodInfo mTake, mCanTake, mCarried, mOnDrop;
-        static FieldInfo fCatchOf, fMiniCol;
+        static MethodInfo mTake, mCanTake, mCarried, mOnDrop, mEndDrag;
+        static FieldInfo fCatchOf, fMiniCol, fMiniOnHud;
+        static Type miniType;
 
         static void Bind()
         {
@@ -130,10 +163,17 @@ namespace Senfdeckel.PoVGemRows
                 fCatchOf = AccessTools.Field(ctch, "Of");
             }
             fMiniCol = mini == null ? null : AccessTools.Field(mini, "Col");
+            // 2.1.3: Loslassen ueber einem Sockel erkennen (HexView.OnEndDrag, Mini unter dem Zeiger)
+            miniType = mini;
+            fMiniOnHud = mini == null ? null : AccessTools.Field(mini, "OnHud");
+            mEndDrag = Pov.HexViewType == null ? null : AccessTools.Method(Pov.HexViewType, "OnEndDrag");
         }
 
         /// <summary>PoV mit Sockeln zum Ziehen/Klicken (ab 7.2)?</summary>
         public static bool Present { get { Bind(); return mTake != null && mCarried != null && mOnDrop != null; } }
+
+        /// <summary>2.1.3: Kann Gem Rows ein Loslassen ueber einem Sockel erkennen (Sockel da, Mini und HexView.OnEndDrag gefunden)?</summary>
+        public static bool ReleaseReady { get { return Present && miniType != null && mEndDrag != null; } }
 
         static string Carried()
         {
@@ -187,6 +227,41 @@ namespace Senfdeckel.PoVGemRows
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         static int Frame() { return UnityEngine.Time.frameCount; }
 
+        static object DefAt(string cell)
+        {
+            try
+            {
+                object st = cell == null ? null : Pov.StateNow();
+                return st == null ? null : Pov.DefOf(Pov.At(st, cell));
+            }
+            catch (Exception) { return null; }
+        }
+
+        // 2.1.3: Loslassen ueber einem Sockel der Tasche, das der Sockel selbst nicht bekommt (EndDragPrefix): Zelle, Bild, Platz
+        static string overCell;
+        static int overFrame = int.MinValue, overCol = -1;
+
+        /// <summary>Aus RowPanel.DroppedPrefix (nach AfterSocketDrop): true = PoVs Dropped nicht ausfuehren, der Gem wurde ueber
+        /// einem Hotbar-Sockel losgelassen und bleibt, wo er ist. Der Spieler liest, warum er nicht in den Sockel geht.</summary>
+        public static bool ReleasedOnSocket(string from, string to)
+        {
+            if (overCell == null || to != null) return false;   // offline und ohne Sockel unter dem Zeiger: nie Time anfassen
+            bool keep = KeepOnSocket(from, to, overCell, overFrame, Frame());
+            int col = overCol;
+            overCell = null;
+            if (!keep) return false;
+            try
+            {
+                object def = DefAt(from);
+                int kind = RowHints.KindOf(RowPanel.IsStash(from), def);
+                string why = RowHints.RefusalFor(kind, def);
+                if (why != null) Pov.Refuse(why);
+                HotbarBind.Log(ReleaseLine(col, def == null ? null : Pov.DefId(def), from, kind));
+            }
+            catch (Exception e) { Warn("Sockel nicht lesbar: " + e.GetBaseException().Message); }
+            return true;
+        }
+
         // ---- Harmony (nur Spieler) ----
 
         static void OnDropPrefix(object __instance)
@@ -207,10 +282,35 @@ namespace Senfdeckel.PoVGemRows
             {
                 if (takeRan || socketCell == null) return;
                 bool stash = RowPanel.IsStash(socketCell);
-                if (stash) Pov.Refuse(Pov.L("gemrows.refuse.socket-stash", "Only a gem in a row goes into a hotbar socket: place it in a row first"));
+                // 2.1.3: auch fuer Gems aus einer Reihe sagen, warum PoV nicht band (Zweitangriff / kein Angriffs-Skill)
+                object def = DefAt(socketCell);
+                string why = RowHints.RefusalFor(RowHints.KindOf(stash, def), def);
+                if (why != null) Pov.Refuse(why);
                 HotbarBind.Log(DropLine(socketCol, GemAt(socketCell), socketCell, stash));
             }
             catch (Exception e) { Warn("Sockel nicht lesbar: " + e.GetBaseException().Message); }
+        }
+
+        /// <summary>2.1.3: vor PoVs HexView.OnEndDrag. Liegt der Zeiger beim Loslassen ueber einem Sockel der Tasche (das Objekt
+        /// unter dem Zeiger haengt an einem Mini, nicht an der HUD-Leiste), merkt sich Gem Rows Zelle und Bild fuer
+        /// ReleasedOnSocket. PoV selbst liest hier dasselbe Objekt (pointerCurrentRaycast) fuer seine Hex-Suche.</summary>
+        static void EndDragPrefix(UnityEngine.EventSystems.PointerEventData __0)
+        {
+            overCell = null;
+            try
+            {
+                string dragging = PovUi.Dragging();
+                if (dragging == null || __0 == null || miniType == null) return;
+                UnityEngine.GameObject under = __0.pointerCurrentRaycast.gameObject;
+                if (under == null) return;
+                UnityEngine.Component mini = under.GetComponentInParent(miniType);
+                if (mini == null) return;
+                if (fMiniOnHud != null && (bool)fMiniOnHud.GetValue(mini)) return;
+                overCol = fMiniCol == null ? -1 : (int)fMiniCol.GetValue(mini);
+                overFrame = Frame();
+                overCell = dragging;
+            }
+            catch (Exception e) { overCell = null; Warn("Sockel nicht lesbar: " + e.GetBaseException().Message); }
         }
 
         static void CanTakePostfix(ref bool __result)
@@ -230,7 +330,7 @@ namespace Senfdeckel.PoVGemRows
                 if (!CarryAllowed(carried))
                 {
                     __state = Refused;
-                    Pov.Refuse(Pov.L("gemrows.refuse.socket-stash", "Only a gem in a row goes into a hotbar socket: place it in a row first"));
+                    Pov.Refuse(RowHints.SocketRefusal(RowHints.KindStash, null, 0, Pov.L));
                     HotbarBind.Log(DropLine(__0, GemAt(carried), carried, true));
                     return false;
                 }
@@ -306,8 +406,12 @@ namespace Senfdeckel.PoVGemRows
                 if (TakeSites == before && PoVGemRowsPlugin.log != null)
                     PoVGemRowsPlugin.log.LogWarning(HotbarBind.Tag + "Take: keine Zellen-Suche gefunden, verliehene Gems nehmen PoVs Reihenfolge");
             }
+            // 2.1.3: Loslassen ueber einem Sockel nimmt den Gem nie vom Board (fehlt etwas, bleibt PoVs Verhalten)
+            int release = miniType == null ? 0 : Hook(h, mEndDrag, "EndDragPrefix", null, null, "HexView.OnEndDrag");
+            if (miniType == null && PoVGemRowsPlugin.log != null) PoVGemRowsPlugin.log.LogWarning(HotbarBind.Tag + "HotbarBindView.Mini fehlt, Loslassen auf einem Sockel bleibt PoVs Sache");
+            n += release;
             if (PoVGemRowsPlugin.log != null)
-                PoVGemRowsPlugin.log.LogInfo(HotbarBind.Tag + "PoV-Sockel (7.2) erkannt, " + n + " Patches, Take-Zellen " + (TakeSites - before));
+                PoVGemRowsPlugin.log.LogInfo(HotbarBind.Tag + "PoV-Sockel (7.2) erkannt, " + n + " Patches, Take-Zellen " + (TakeSites - before) + ", Loslassen-Schutz " + (release > 0 ? "an" : "aus"));
             return n;
         }
 

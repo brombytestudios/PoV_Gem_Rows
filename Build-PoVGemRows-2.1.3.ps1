@@ -1,33 +1,34 @@
 <#
 .SYNOPSIS
-Baut "PoV Gem Rows" fuer Path of Valheiman 7.2.1 aus src-2.1.2\ nach dist-2.1.2\ und prueft es auf Wunsch offline.
+Baut "PoV Gem Rows" fuer Path of Valheiman 7.2.1 aus src-2.1.3\ nach dist-2.1.3\ und prueft es auf Wunsch offline.
 
 .DESCRIPTION
-Kopie von Build-PoVGemRows-2.1.1.ps1 (06.12.2026, Auftrag Ein-Ziel-Supports im Aura-Bereich, Gem Rows 2.1.2). src-2.1.1 und dist-2.1.1 (2.1.1) sowie src-2.1 und dist-2.1 (2.1.0) bleiben unberuehrt. src\, src-pov712\, test-pov712\, dist\ und
+Kopie von Build-PoVGemRows-2.1.2.ps1 (07.12.2026, Auftrag Hotbar-Sockel-Befund: Hinweistexte und Sockel-Meldung, Gem Rows 2.1.3). src-2.1.2 und dist-2.1.2 (2.1.2, live in Version 2.0.0) sowie alle aelteren Staende bleiben unberuehrt.src\, src-pov712\, test-pov712\, dist\ und
 dist-pov712\ bleiben unberuehrt; andere Sitzungen bauen daraus weiter.
-- Quelle src-2.1.2\, Tests test-2.1.2\, Ergebnis dist-2.1.2\Senfdeckel-PoVGemRows\PoVGemRows.dll und
-  dist-2.1.2\Senfdeckel-PoVGemRows.sha256.txt.
+- Quelle src-2.1.3\, Tests test-2.1.3\, Ergebnis dist-2.1.3\Senfdeckel-PoVGemRows\PoVGemRows.dll und
+  dist-2.1.3\Senfdeckel-PoVGemRows.sha256.txt.
 - Referenzen wie im Original: BepInEx.dll/0Harmony.dll aus dem BepInExPack (Tools\mods.json), Jotunn, Valheim-DLLs aus
   server-pov712\valheim_server_Data\Managed (nur gelesen; dasselbe Valheim). PoV wird nicht referenziert.
-- -Test: baut test-2.1.2\*.cs nach test-2.1.2\bin\GemRowsTest.exe und ruft es gegen die PoV-DLL auf (Standard: 7.2.1 aus
+- -Test: baut test-2.1.3\*.cs nach test-2.1.3\bin\GemRowsTest.exe und ruft es gegen die PoV-DLL auf (Standard: 7.2.1 aus
   downloads\, nur geladen wie bisher in den Offline-Tests). -AlsoPov702: zusaetzlich gegen 7.0.2 (server-baur).
-  -AlsoPov712: zusaetzlich gegen 7.1.2 (downloads\). Volle Ausgabe in .sdd-2.1.2\test-last-<Stand>.txt; angezeigt werden
+  -AlsoPov712: zusaetzlich gegen 7.1.2 (downloads\). -AlsoPov730: zusaetzlich gegen 7.3.0 (downloads\). Volle Ausgabe in .sdd-2.1.3\test-last-<Stand>.txt; angezeigt werden
   nur FALSCH-Zeilen und die Summe.
 
 .EXAMPLE
-.\Tools\PoVGemRows\Build-PoVGemRows-2.1.2.ps1 -Test -AlsoPov702 -AlsoPov712
+.\Tools\PoVGemRows\Build-PoVGemRows-2.1.3.ps1 -Test -AlsoPov702 -AlsoPov712 -AlsoPov730
 #>
 [CmdletBinding()]
-param([switch]$Test, [switch]$AlsoPov702, [switch]$AlsoPov712, [string]$PovDll)
+param([switch]$Test, [switch]$AlsoPov702, [switch]$AlsoPov712, [switch]$AlsoPov730, [string]$PovDll)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $root = Split-Path -Parent (Split-Path -Parent $here)
-$src = Join-Path $here 'src-2.1.2'
-$distRoot = Join-Path $here 'dist-2.1.2'
+$src = Join-Path $here 'src-2.1.3'
+$distRoot = Join-Path $here 'dist-2.1.3'
 $out = Join-Path $distRoot 'Senfdeckel-PoVGemRows'
 if (-not $PovDll) { $PovDll = Join-Path $root 'downloads\treextr-PathOfValheiman-7.2.1\extracted\plugins\PathOfValheiman\PathOfValheiman.dll' }
 $pov702 = Join-Path $root 'server-baur\BepInEx\plugins\treextr-PathOfValheiman\PathOfValheiman\PathOfValheiman.dll'
 $pov712 = Join-Path $root 'downloads\treextr-PathOfValheiman-7.1.2\extracted\plugins\PathOfValheiman\PathOfValheiman.dll'
+$pov730 = Join-Path $root 'downloads\treextr-PathOfValheiman-7.3.0\extracted\plugins\PathOfValheiman\PathOfValheiman.dll'
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
@@ -63,19 +64,20 @@ $lines | ForEach-Object { Write-Host $_ }
 Write-Host "Gebaut: $out (gegen BepInEx $($bep.version), Valheim aus server-pov712\)"
 
 if ($Test) {
-    $bin = Join-Path $here 'test-2.1.2\bin'
+    $bin = Join-Path $here 'test-2.1.3\bin'
     New-Item -ItemType Directory -Force $bin | Out-Null
     $exe = Join-Path $bin 'GemRowsTest.exe'
-    $testFiles = @(Get-ChildItem (Join-Path $here 'test-2.1.2') -Filter '*.cs' | Sort-Object Name | ForEach-Object FullName)
+    $testFiles = @(Get-ChildItem (Join-Path $here 'test-2.1.3') -Filter '*.cs' | Sort-Object Name | ForEach-Object FullName)
     & $csc /nologo /target:exe /platform:x64 /codepage:65001 ("/out:" + $exe) @refArgs ("/r:" + $dll) ("/r:" + (Join-Path $core 'Mono.Cecil.dll')) @testFiles
     if ($LASTEXITCODE -ne 0) { throw 'Test kompilieren fehlgeschlagen.' }
     '<?xml version="1.0"?><configuration><runtime><loadFromRemoteSources enabled="true"/></runtime></configuration>' |
         Set-Content ($exe + '.config') -Encoding ASCII
-    $sdd = Join-Path $here '.sdd-2.1.2'
+    $sdd = Join-Path $here '.sdd-2.1.3'
     New-Item -ItemType Directory -Force $sdd | Out-Null
     $runs = @(@{ Name = '721'; Pov = $PovDll })
     if ($AlsoPov712) { $runs += @{ Name = '712'; Pov = $pov712 } }
     if ($AlsoPov702) { $runs += @{ Name = '702'; Pov = $pov702 } }
+    if ($AlsoPov730) { $runs += @{ Name = '730'; Pov = $pov730 } }
     $failed = @()
     foreach ($r in $runs) {
         if (-not (Test-Path $r.Pov)) { throw "PoV-DLL fehlt: $($r.Pov)" }

@@ -485,7 +485,10 @@ namespace Senfdeckel.PoVGemRows
             // fehlen im Speicher). Nichts davon ins Profil schreiben, der naechste Start versucht es mit dem Alt-Stand wieder.
             if (SaveBlocked || Waiting) return;
             string ur;
-            Unlocks.Mirror(state, UnlockState.Parse(data.TryGetValue(UnlockState.Key, out ur) ? ur : null));   // 2.0.0: offene Zellen nach dem Stand
+            UnlockState us = UnlockState.Parse(data.TryGetValue(UnlockState.Key, out ur) ? ur : null);
+            // 2.0.0: offene Zellen nach dem Stand; 2.1.3: dazu die zwei Plaetze der ersten Gem-Lektion (sonst raeumte Repair die
+            // Lektions-Gems vor dem ersten Spalten-Schritt bei jedem Laden ins Gem-Inventar)
+            Unlocks.Mirror(state, us, Lesson.OpenCells(us, data));
             List<string> evicted = Repair(state);
             if (evicted.Count == 0) return;
             AddPending(data, 0, evicted);

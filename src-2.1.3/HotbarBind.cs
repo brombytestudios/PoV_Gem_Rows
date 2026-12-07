@@ -91,6 +91,14 @@ namespace Senfdeckel.PoVGemRows
                 : "aus dem Gem-Inventar nach " + to + ": Bind wieder aktiv");
         }
 
+        /// <summary>2.1.3 (PoV 7.3.0: Rechtsklick auf einen gebundenen Sockel loest die Bindung): before/after = gebundener Gem des
+        /// Platzes vor und nach PoVs Rechtsklick.</summary>
+        public static string RightClickLine(int col, string before, string after)
+        {
+            return Tag + "Sockel " + Slot(col) + " (Rechtsklick): " + (before ?? "leer")
+                + (after == null ? (before == null ? "" : " geloest") : after == before ? " bleibt gebunden (PoV brach nur die Auswahl ab)" : " -> " + after);
+        }
+
         public static string LessonLine(string lesson, string detail)
         {
             return "Lektion: " + lesson + " beendet" + (string.IsNullOrEmpty(detail) ? "" : " (" + detail + ")");
@@ -99,7 +107,8 @@ namespace Senfdeckel.PoVGemRows
         // ---- Bindung an PoV (optional) ----
 
         static bool bound;
-        static MethodInfo mArmed, mJustCancelled, mDisarm, mArm, mPress, mColumnsOf, mAt, mCellFor, mRevision, mFinishBind, mStarterFinish;
+        static MethodInfo mArmed, mJustCancelled, mDisarm, mArm, mPress, mColumnsOf, mAt, mCellFor, mRevision, mFinishBind, mStarterFinish,
+            mBoundUnder, mNoUse;
         static FieldInfo fBindDef;
 
         /// <summary>Namen, die Gem Rows in PoV 7.1.x anspricht (fuer den Offline-Test): Typ, Methode, Rueckgabe, Parameter.</summary>
@@ -130,6 +139,10 @@ namespace Senfdeckel.PoVGemRows
                 mDisarm = AccessTools.Method(view, "Disarm", Type.EmptyTypes);
                 mArm = Pov.GemInstanceType == null ? null : AccessTools.Method(view, "Arm", new[] { Pov.GemInstanceType });
                 mPress = AccessTools.Method(view, "Press", new[] { typeof(int) });
+                // 2.1.3, nur PoV 7.3.0+: Rechtsklick ueber einem gebundenen Sockel (NoUse.Prefix -> BoundUnderCursor -> Clear)
+                mBoundUnder = view.GetMethod("BoundUnderCursor", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);   // ohne AccessTools: fehlt unter 7.2.1, keine Warnung
+                Type noUse = view.GetNestedType("NoUse", BindingFlags.Public | BindingFlags.NonPublic);
+                mNoUse = mBoundUnder == null || mBoundUnder.ReturnType != typeof(int) || noUse == null ? null : noUse.GetMethod("Prefix", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
             }
             if (binds != null)
             {
@@ -324,6 +337,36 @@ namespace Senfdeckel.PoVGemRows
             catch (Exception e) { Warn("Platz nicht lesbar: " + e.GetBaseException().Message); }
         }
 
+        /// <summary>PoV mit Rechtsklick-Loesen am Sockel (7.3.0+)?</summary>
+        public static bool RightClickClears { get { Bind(); return mNoUse != null; } }
+
+        // Harmony: HotbarBindView.NoUse.Prefix() - PoVs Prefix auf InventoryGui.OnRightClickItem. Vorher: welcher Platz liegt unter
+        // dem Zeiger und was ist dort gebunden; nachher: ist es noch gebunden.
+        static void NoUsePrefix(out string __state)
+        {
+            __state = null;
+            try
+            {
+                if (mBoundUnder == null) return;
+                int col = (int)mBoundUnder.Invoke(null, null);
+                string gem = col < 0 ? null : BoundAt(col);
+                if (gem != null) __state = col.ToString(CultureInfo.InvariantCulture) + "|" + gem;
+            }
+            catch (Exception e) { Warn("Rechtsklick nicht lesbar: " + e.GetBaseException().Message); }
+        }
+
+        static void NoUsePostfix(string __state)
+        {
+            if (__state == null) return;
+            try
+            {
+                int bar = __state.IndexOf('|');
+                int col = int.Parse(__state.Substring(0, bar), CultureInfo.InvariantCulture);
+                Log(RightClickLine(col, __state.Substring(bar + 1), BoundAt(col)));
+            }
+            catch (Exception e) { Warn("Rechtsklick nicht lesbar: " + e.GetBaseException().Message); }
+        }
+
         static void FinishBindPostfix() { Log(LessonLine("Bind-Lektion", "pt.tut.bind")); }
 
         static void StarterFinishPostfix(string __1) { Log(LessonLine("Erste-Gems-Lektion", __1)); }
@@ -343,6 +386,7 @@ namespace Senfdeckel.PoVGemRows
             n += Hook(h, mPress, "PressPrefix", "PressPostfix", "HotbarBindView.Press");
             n += Hook(h, mFinishBind, null, "FinishBindPostfix", "GemTutorial.FinishBind");
             n += Hook(h, mStarterFinish, null, "StarterFinishPostfix", "GemStarter.Finish");
+            if (mNoUse != null) n += Hook(h, mNoUse, "NoUsePrefix", "NoUsePostfix", "HotbarBindView.NoUse.Prefix");   // 2.1.3: nur PoV 7.3.0+
             if (PoVGemRowsPlugin.log != null) PoVGemRowsPlugin.log.LogInfo(Tag + "PoV-Binds erkannt, " + n + " Diagnose-Patches");
             return n + HotbarSocket.Install(h);   // 2.0.6: Sockel zum Ziehen/Klicken (PoV 7.2+)
         }

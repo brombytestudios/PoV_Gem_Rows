@@ -205,8 +205,9 @@ public static partial class GemRowsTest
         catch (Exception e) { ex = e; }
         finally { PoVGemRowsPlugin.Dedicated = wasDedicated; }
         var skipped = RowPatches.OfflineSkipped.Skip(before).ToList();
-        // 2.0.6: unter 7.2+ dazu 4 Sockel-Patches (Catch.OnDrop, CanTake, Take, Take-Transpiler)
-        Ok(ex == null && (v71 ? nInst + skipped.Count == (v72 ? 8 : 4) : nInst == 0 && skipped.Count == 0),
+        // 2.0.6: unter 7.2+ dazu 4 Sockel-Patches (Catch.OnDrop, CanTake, Take, Take-Transpiler); 2.1.3: dazu HexView.OnEndDrag
+        // (Loslassen auf einem Sockel nimmt den Gem nie vom Board)
+        Ok(ex == null && (v71 ? nInst + skipped.Count == (v72 ? 9 + (HotbarBind.RightClickClears ? 1 : 0) : 4) : nInst == 0 && skipped.Count == 0),
             "Bind_InstallNeverThrows (" + (ex == null ? nInst + " Patches" + (skipped.Count == 0 ? "" : ", offline uebersprungen: " + string.Join(", ", skipped.ToArray())) : ex.ToString()) + ")");
         // Wie RowPatches.UnpatchOwn: je Methode, weil HarmonyX' UnpatchSelf offline an Valheim-Typen scheitert.
         foreach (MethodBase m in new List<MethodBase>(hb.GetPatchedMethods()))

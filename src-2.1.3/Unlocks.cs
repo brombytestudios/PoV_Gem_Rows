@@ -112,12 +112,17 @@ namespace Senfdeckel.PoVGemRows
 
         /// <summary>Spiegelt den Stand in PoVs BoardState.Unlocked: unsere Zellen genau nach dem Stand (ab Start offene traegt
         /// PoV selbst ein), alles andere (home:, fremde IDs) bleibt.</summary>
-        public static void Mirror(object board, UnlockState u)
+        public static void Mirror(object board, UnlockState u) { Mirror(board, u, null); }
+
+        /// <summary>2.1.3: wie Mirror(board, u), dazu die Zellen, die eine Ausnahme oeffnet (Lesson.OpenCells: die zwei Plaetze
+        /// der ersten Gem-Lektion vor dem ersten Spalten-Schritt). Fremde IDs in extra zaehlen nicht.</summary>
+        public static void Mirror(object board, UnlockState u, IEnumerable<string> extra)
         {
             if (board == null || u == null) return;
             HashSet<string> un = Pov.UnlockedOf(board);
             un.RemoveWhere(id => Rows.IsBoardCell(id) && !StartOpen(id));
             un.UnionWith(OpenCells(u));
+            if (extra != null) foreach (string id in extra) if (Rows.IsBoardCell(id)) un.Add(id);
         }
 
         /// <summary>Stand des lokalen Spielers (leer ohne Spieler).</summary>

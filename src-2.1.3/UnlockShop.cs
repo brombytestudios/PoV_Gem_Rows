@@ -377,7 +377,7 @@ namespace Senfdeckel.PoVGemRows
             if (now != null)
             {
                 object next = Pov.Copy(now);
-                Unlocks.Mirror(next, u);
+                Unlocks.Mirror(next, u, Lesson.OpenCells(u, p));   // 2.1.3: die Plaetze der ersten Gem-Lektion bleiben, wie sie sind
                 Pov.Adopt(next);
             }
             tipCache.Clear();

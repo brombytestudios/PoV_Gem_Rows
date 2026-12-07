@@ -834,6 +834,9 @@ namespace Senfdeckel.PoVGemRows
                 Player p = Player.m_localPlayer;
                 if (p == null) return;
                 Step? s = Unlocks.StepForCell(Unlocks.Of(p), id);
+                // 2.1.3: ein Platz, der ueber die Lektions-Ausnahme offen ist, ist nicht gesperrt (sonst stuende hier der Preis des
+                // ersten Spalten-Schritts statt des Tooltips des Lektions-Gems)
+                if (s.HasValue && Lesson.IsLessonCell(id)) { object now = Pov.StateNow(); if (now != null && Pov.IsOpen(now, id)) s = null; }
                 var tip = fHexTip.GetValue(__instance) as UITooltip;
                 // 2.1.2: Ein-Ziel-Support im Aura-Bereich - der Tooltip sagt, dass er nur eine Aura unterstuetzt
                 if (!s.HasValue && tip != null && Rows.IsAuraCell(id))
@@ -1268,6 +1271,7 @@ namespace Senfdeckel.PoVGemRows
             if (!uis.TryGetValue(__instance, out ui)) return;
             try
             {
+                RowHints.FixBanner(__instance);   // 2.1.3: PoVs Kurzhilfe ("Right-click ... on the cursor") stimmt hier nicht
                 var budget = fBudget.GetValue(__instance) as TMP_Text;
                 if (budget != null) budget.text = StripCapacity(budget.text);
                 SyncStash();
@@ -1740,6 +1744,9 @@ namespace Senfdeckel.PoVGemRows
                 Dirty(panel);
                 return true;
             }
+            // 2.1.3: Linksklick auf einen Skill einer anderen Taste (Zweitangriff, Block, ...): PoV waehlt ihn nicht zum Binden aus.
+            // Der Spieler liest, warum; PoVs Click laeuft danach wie immer (Auswahl).
+            RowHints.OnRowClick(cell, button == PointerEventData.InputButton.Left, unlockMode || held != null || PovUi.Lifted() != null || HotbarBind.Armed());
             return false;
         }
 
@@ -1759,6 +1766,9 @@ namespace Senfdeckel.PoVGemRows
             EndPickNow();   // 2.1.0: ein gezogener Gem beendet die Zielwahl im Aura-Bereich
             // 2.0.6 (PoV 7.2.1): Loslassen auf einem Hotbar-Sockel ist kein "aus dem Fenster gezogen" (Gem bleibt, wo er ist)
             if (HotbarSocket.AfterSocketDrop(__0, __1)) { Dirty(__instance); return false; }
+            // 2.1.3: PoVs Sockel bekommt das Loslassen nur fuer bindbare Gems. Jeder andere Gem (Zweitangriff, Support, Aura, aus
+            // dem Gem-Inventar) fiele sonst als "aus dem Fenster gezogen" in die Tasche: er bleibt liegen, mit Meldung.
+            if (HotbarSocket.ReleasedOnSocket(__0, __1)) { Dirty(__instance); return false; }
             int fs = StashSlot(__0), ts = StashSlot(__1);
             if (__0 == null || (fs < 0 && ts < 0)) return true;
             try
