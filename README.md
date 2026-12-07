@@ -21,11 +21,9 @@ Unofficial add-on for **Path of Valheiman 7.2.1**: replaces PoV's hex skill boar
 
 ## Screenshots
 
-The gem window: eight gem rows (the last two still locked), the aura area, the gem inventory and the DPS display.
+The gem window (taken with 2.1.1; 2.1.2 has the same layout): eight gem rows (the last two still locked), the aura area with coloured marks under the auras, the gem inventory in four rows of twelve and the DPS display.
 
-The picture shows version 2.0.4. Since 2.1.x the window is arranged differently: the gem inventory has four rows of twelve instead of six rows of eight, the sockets above it are larger, and coloured marks sit under the auras.
-
-![Gem window of PoV Gem Rows](https://cdn.hexium.gg/upload/3533/images/ab321543e429e2178ff04f0e.jpg)
+![Gem window of PoV Gem Rows](https://cdn.hexium.gg/upload/3533/images/355a4061faf7d063f039f208.jpg)
 
 ## Installation
 
