@@ -31,6 +31,8 @@ public static partial class GemRowsTest
         TaskGrid();
         TaskAuraCost();
         TaskAuraTargets();   // 2.1.0: Ziele je Support im Aura-Bereich
+        TaskSingleTarget();   // 2.1.2: Battle Hymn und Following Wind unterstuetzen nur eine Aura
+        TaskGrid12();   // 2.1.1: Sockel groesser, Gem-Inventar 12 x 4
         TaskReset();
         TaskMirror();
         TaskConfig();

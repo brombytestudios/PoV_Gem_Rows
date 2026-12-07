@@ -10,6 +10,8 @@
 // gewaehlten auch die abgewaehlten Auren: zurueck auf "alle" geht er erst, wenn nichts mehr abgewaehlt ist und alle
 // anwesenden Auren gewaehlt sind. Hoechstens MaxEntries Eintraege (die aeltesten fallen weg; Supports im Bereich bleiben
 // ueber Keep die juengsten) und MaxIds Kennungen je Liste.
+// 2.1.2: Ein-Ziel-Supports (AuraLinks.SingleTarget) haben hoechstens eine gewaehlte Aura (SetOnly); ohne Eintrag gilt fuer sie
+// die erste Aura der Reihe statt "alle". Das Textformat bleibt v1.
 // Gespeichert je Charakter in Player.m_customData[Key] als "v1|<Support>=<Aura>,<Aura>!<abgewaehlt>,<abgewaehlt>|...".
 using System;
 using System.Collections.Generic;
@@ -110,6 +112,21 @@ namespace Senfdeckel.PoVGemRows
             if (all) foreach (string e in eligible) if (!chosen.Contains(e)) { all = false; break; }
             if (all) Remove(support);
             else Put(support, chosen, excluded);
+        }
+
+        /// <summary>2.1.2, Ein-Ziel-Supports (AuraLinks.SingleTarget): genau diese Aura ist gewaehlt (aura == null: keine). Alles,
+        /// was bisher gewaehlt oder abgewaehlt war, und jede anwesende Aura (eligible) ist danach abgewaehlt. Der Eintrag bleibt
+        /// immer bestehen und wird nie zu "alle": das Ziel haengt an der Aura und springt nicht, wenn sie fehlt.</summary>
+        public void SetOnly(string support, string aura, IList<string> eligible)
+        {
+            if (!IdOk(support)) return;
+            var excluded = new List<string>();
+            List<string> l;
+            if (off.TryGetValue(support, out l)) excluded.AddRange(l);
+            if (map.TryGetValue(support, out l)) foreach (string a in l) if (!excluded.Contains(a)) excluded.Add(a);
+            if (eligible != null) foreach (string a in eligible) if (a != null && !excluded.Contains(a)) excluded.Add(a);
+            if (aura != null) excluded.Remove(aura);
+            Put(support, aura == null ? new string[0] : new[] { aura }, excluded);
         }
 
         public AuraTargets Copy()
