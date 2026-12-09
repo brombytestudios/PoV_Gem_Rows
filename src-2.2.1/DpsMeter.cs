@@ -363,7 +363,8 @@ namespace Senfdeckel.PoVGemRows
             __state = State();
             Player me = Player.m_localPlayer;
             if (me == null || fAttackChar == null || !ReferenceEquals(fAttackChar.GetValue(__instance), me)) return;
-            __state = AttackBegin(true, NodeOfAttack(__instance));
+            object node = NodeOfAttack(__instance);
+            __state = AttackBegin(true, node);
         }
 
         static void TriggerFinalizer(Swing __state) { SwingEnd(__state); }
@@ -436,7 +437,17 @@ namespace Senfdeckel.PoVGemRows
             Type cast = HarmonyLib.AccessTools.TypeByName("PassiveTree.Gems.GemCast");
             Func<string, System.Reflection.MethodInfo> me = delegate (string name) { return HarmonyLib.AccessTools.Method(typeof(DpsMeter), name); };
             int n = 0;
-            if (RowPatches.Patch(h, Pov.M(cast, "Build"), null, me("BuildPostfix"), null)) n++;
+            // 2.0.6 (PoV 7.2.1): Build hat zwei Ueberladungen; die mit 9 Parametern (alle Treffer, ohne die Vorschau "dry").
+            // Fehlt sie, zaehlen Zauber-Treffer nur ohne Reihe (Warnung) statt dass Gem Rows sich ganz abschaltet.
+            System.Reflection.MethodInfo build = Pov.BuildMethod(cast);
+            if (build == null) PoVGemRowsPlugin.log.LogWarning("DPS: GemCast.Build (9 Parameter) nicht eindeutig, Zauber-Treffer ohne Reihe");
+            else if (RowPatches.Patch(h, build, null, me("BuildPostfix"), null))
+            {
+                n++;
+                int overloads = 0;
+                foreach (System.Reflection.MethodInfo m in cast.GetMethods(Pov.S | System.Reflection.BindingFlags.DeclaredOnly)) if (m.Name == "Build") overloads++;
+                if (overloads > 1) PoVGemRowsPlugin.log.LogInfo("DPS: GemCast.Build mit " + Pov.BuildParams + " Parametern gepatcht (" + overloads + " Ueberladungen, die Vorschau mit dry zaehlt nicht)");
+            }
             if (RowPatches.Patch(h, Pov.M(cast, "Copy"), null, me("BuildPostfix"), null)) n++;
             if (RowPatches.Patch(h, Pov.M(HarmonyLib.AccessTools.TypeByName("PassiveTree.Gems.GemHits"), "Send"), me("SendPrefix"), null, null)) n++;
             var run = new HarmonyLib.HarmonyMethod(me("RunPrefix"));

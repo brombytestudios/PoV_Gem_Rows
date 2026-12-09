@@ -35,6 +35,37 @@ namespace Senfdeckel.PoVGemRows
         public static MethodInfo M(Type t, string name) { return t == null ? null : AccessTools.Method(t, name); }
         public static MethodInfo M(Type t, string name, Type[] args) { return t == null ? null : AccessTools.Method(t, name, args); }
 
+        /// <summary>Parameterzahl von GemCast.Build bis PoV 7.1.2 (Node, Player, Character, DamageTypes, Vector3, Vector3, float,
+        /// bool, bool).</summary>
+        public const int BuildParams = 9;
+
+        /// <summary>2.0.6 (PoV 7.2.1): GemCast.Build hat dort zwei Ueberladungen - die alte mit 9 Parametern (alle Treffer laufen
+        /// darueber, sie ruft die neue mit dry = false) und eine mit "bool dry" (Vorschau im Attributfenster). Name allein ist
+        /// mehrdeutig: AccessTools.Method(Typ, "Build") wirft AmbiguousMatchException, und Gem Rows 2.0.5 nahm darum unter 7.2.1
+        /// alle Patches zurueck. Gilt die mit 9 Parametern; gibt es nur eine, die. null = nicht eindeutig.</summary>
+        public static MethodInfo BuildMethod(Type cast) { return BuildMethod(cast, m => m.GetParameters().Length); }
+
+        /// <summary>Wie BuildMethod(cast); paramCount liefert die Parameterzahl (der Offline-Test nimmt sie aus Cecil, weil
+        /// GetParameters ausserhalb von Unity an Player scheitert).</summary>
+        public static MethodInfo BuildMethod(Type cast, Func<MethodInfo, int> paramCount)
+        {
+            if (cast == null) return null;
+            var named = new List<MethodInfo>();
+            foreach (MethodInfo m in cast.GetMethods(S | BindingFlags.DeclaredOnly)) if (m.Name == "Build") named.Add(m);
+            if (named.Count == 1) return named[0];
+            MethodInfo hit = null;
+            foreach (MethodInfo m in named)
+            {
+                int n;
+                try { n = paramCount(m); }
+                catch (Exception) { continue; }
+                if (n != BuildParams) continue;
+                if (hit != null) return null;
+                hit = m;
+            }
+            return hit;
+        }
+
         /// <summary>null = alles gefunden, sonst die fehlenden Mitglieder.</summary>
         public static string Bind()
         {
@@ -73,6 +104,12 @@ namespace Senfdeckel.PoVGemRows
             fNodeEffects = AccessTools.Field(NodeType, "Effects"); fNodeSupporting = AccessTools.Field(NodeType, "Supporting");
             fSchemeReserved = AccessTools.Field(SchemeType, "Reserved");
             mSupportsDef = M(GemBoardType, "Supports", new[] { GemDefType, GemDefType });
+            // 2.2.0 (PoV 7.5.1): Schalter per Rechtsklick (GemPlayer.SwitchKind/Switch) und ausgeschaltete Meta- und Effekt-Gems
+            // (BoardState.Off). Optional: aeltere PoV haben beides nicht, dann bleibt die Bedienung von 2.1.3.
+            fStateOff = AccessTools.Field(BoardStateType, "Off");
+            if (fStateOff != null && fStateOff.FieldType != typeof(HashSet<string>)) fStateOff = null;
+            mSwitchKind = M(GemPlayerType, "SwitchKind", new[] { typeof(string) });
+            if (mSwitchKind != null && mSwitchKind.ReturnType != typeof(string)) mSwitchKind = null;
 
             mFresh = Need(M(BoardStateType, "Fresh"), "BoardState.Fresh"); mParse = Need(M(BoardStateType, "Parse", new[] { typeof(string) }), "BoardState.Parse");
             mSerialize = Need(M(BoardStateType, "Serialize"), "BoardState.Serialize"); mCopy = Need(M(BoardStateType, "Copy"), "BoardState.Copy");
@@ -125,6 +162,28 @@ namespace Senfdeckel.PoVGemRows
         public static IDictionary DormantOf(object b) { return (IDictionary)fStateDormant.GetValue(b); }
         public static IDictionary InputOf(object b) { return (IDictionary)fStateInput.GetValue(b); }
         public static HashSet<string> OnOf(object b) { return (HashSet<string>)fStateOn.GetValue(b); }
+        static FieldInfo fStateOff;
+        static MethodInfo mSwitchKind;
+        /// <summary>2.2.0: PoVs ausgeschaltete Meta- und Effekt-Gems (BoardState.Off, PoV 7.5.1); null = PoV ohne Off.</summary>
+        public static HashSet<string> OffOf(object b) { return fStateOff == null || b == null ? null : (HashSet<string>)fStateOff.GetValue(b); }
+        public static bool HasOff { get { return fStateOff != null; } }
+        /// <summary>2.2.0: PoV schaltet per Rechtsklick (GemPlayer.SwitchKind, PoV 7.5.1).</summary>
+        public static bool HasSwitch { get { return mSwitchKind != null; } }
+        /// <summary>2.2.0: "aura", "meta", "effect" = PoVs Rechtsklick schaltet diesen Gem; null = nicht schaltbar oder PoV ohne Schalter.</summary>
+        public static string SwitchKind(string cell)
+        {
+            if (mSwitchKind == null || cell == null) return null;
+            return (string)mSwitchKind.Invoke(null, new object[] { cell });
+        }
+        /// <summary>2.2.0: Schalter-Zustand eines Platzes (Input, On, Off) entfernen, wenn der Gem den Platz verlaesst.</summary>
+        public static void ClearSwitches(object b, string cell)
+        {
+            if (b == null || cell == null) return;
+            InputOf(b).Remove(cell);
+            OnOf(b).Remove(cell);
+            HashSet<string> off = OffOf(b);
+            if (off != null) off.Remove(cell);
+        }
         public static object StateNow() { return mState.Invoke(null, null); }
         public static string Validate(object now, object next) { return (string)mValidate.Invoke(null, new object[] { now, next }); }
         public static void Adopt(object next) { mAdopt.Invoke(null, new object[] { next }); }
@@ -191,7 +250,52 @@ namespace Senfdeckel.PoVGemRows
         // Gems
         public static object FindDef(string id) { return mFind.Invoke(null, new object[] { id }); }
         public static string DefId(object def) { return (string)fDefId.GetValue(def); }
+
+        static MethodInfo mCatName;
+        static FieldInfo fDefName;
+        static bool nameBound;
+        /// <summary>2.1.0: Anzeigename eines Gems (PoVs GemCatalog.Name, uebersetzt); ausserhalb von Unity und wenn die Methode
+        /// fehlt das Feld GemDef.Name, sonst die Id. Nicht Teil von Bind(): fehlt es, leidet nur ein Text.</summary>
+        public static string DefName(object def)
+        {
+            if (def == null) return "";
+            if (!nameBound)
+            {
+                nameBound = true;
+                mCatName = AccessTools.Method(GemCatalogType, "Name", new[] { GemDefType });
+                fDefName = AccessTools.Field(GemDefType, "Name");
+            }
+            if (mCatName != null && !RowPatches.OfflineTest)
+                try { string n = mCatName.Invoke(null, new[] { def }) as string; if (!string.IsNullOrEmpty(n)) return n; }
+                catch (Exception) { mCatName = null; }
+            string f = fDefName == null ? null : fDefName.GetValue(def) as string;
+            return string.IsNullOrEmpty(f) ? DefId(def) : f;
+        }
         public static int RoleOf(object def) { return Convert.ToInt32(fDefRole.GetValue(def)); }
+
+        static PropertyInfo pDefOnButton;
+        static FieldInfo fDefReplaces;
+        static bool buttonBound;
+        static void BindButton()
+        {
+            if (buttonBound) return;
+            buttonBound = true;
+            pDefOnButton = AccessTools.Property(GemDefType, "OnButton");
+            fDefReplaces = AccessTools.Field(GemDefType, "Replaces");
+        }
+        /// <summary>2.1.3: Loest der Gem ueber eine Angriffstaste aus (PoVs GemDef.OnButton: Technik, oder Zauber mit Replaces)?
+        /// Nicht Teil von Bind(): fehlt das Mitglied, gilt false (nur Hinweistexte haengen daran).</summary>
+        public static bool OnButton(object def)
+        {
+            BindButton();
+            return def != null && pDefOnButton != null && (bool)pDefOnButton.GetValue(def, null);
+        }
+        /// <summary>2.1.3: Welche Taste der Gem ersetzt (PoVs ActionSlot als Zahl: 0 keine, 1 Angriff, 2 Zweitangriff, ...).</summary>
+        public static int ReplacesOf(object def)
+        {
+            BindButton();
+            return def == null || fDefReplaces == null ? 0 : Convert.ToInt32(fDefReplaces.GetValue(def));
+        }
         public static bool IsSpell(object def) { return (bool)pDefSpell.GetValue(def, null); }
         public static bool IsCurse(object def) { return (bool)pDefCurse.GetValue(def, null); }
         public static bool IsGranted(object def) { return (bool)pDefGranted.GetValue(def, null); }

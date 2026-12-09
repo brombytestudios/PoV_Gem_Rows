@@ -104,11 +104,18 @@ namespace Senfdeckel.PoVGemRows
             IList list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(Pov.CellType));
             if (aura)
             {
+                // 2.1.0: waehrend GemBoard.Resolve (Board aus AuraCost.Current) zaehlen Support-Platz und Aura-Platz nur als
+                // Nachbarn, wenn die Ziele des Supports es erlauben (AuraLinks). Ausserhalb bleibt es die ganze Flaeche.
+                object board = AuraCost.Current;
+                bool mySupport; int myK;
+                TryParseAura(id, out mySupport, out myK);
                 for (int side = 0; side < 2; side++)
                     for (int k = 0; k < AuraCount; k++)
                     {
                         object n = AuraCell(k, side == 1);
-                        if (Pov.CellId(n) != id) list.Add(n);
+                        if (Pov.CellId(n) == id) continue;
+                        if (board != null && (side == 1) != mySupport && !AuraLinks.Linked(board, mySupport ? myK : k, mySupport ? k : myK)) continue;
+                        list.Add(n);
                     }
                 return list;
             }
@@ -122,7 +129,16 @@ namespace Senfdeckel.PoVGemRows
         {
             string ia = Pov.CellId(a), ib = Pov.CellId(b);
             bool auraA = IsAuraCell(ia), auraB = IsAuraCell(ib);
-            if (auraA || auraB) return auraA && auraB && ia != ib;
+            if (auraA || auraB)
+            {
+                if (!auraA || !auraB || ia == ib) return false;
+                // 2.1.0: wie NeighboursOf - Paare Support/Aura nur, wenn die Ziele es erlauben (nur waehrend Resolve)
+                object board = AuraCost.Current;
+                bool supA, supB; int ka, kb;
+                TryParseAura(ia, out supA, out ka);
+                TryParseAura(ib, out supB, out kb);
+                return board == null || supA == supB || AuraLinks.Linked(board, supA ? ka : kb, supA ? kb : ka);
+            }
             int ra, sa, rb, sb;
             bool rowA = TryParse(ia, out ra, out sa), rowB = TryParse(ib, out rb, out sb);
             if (!rowA && !rowB) return (bool)Original(mAdjacent, a, b);

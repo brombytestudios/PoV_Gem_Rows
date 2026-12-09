@@ -107,6 +107,8 @@ namespace Senfdeckel.PoVGemRows
                 if (!warned) { warned = true; PoVGemRowsPlugin.log.LogWarning("Gem in der Hand: " + e.GetBaseException().Message); }
             }
             if (!show && gem != null && gem.gameObject.activeSelf) gem.gameObject.SetActive(false);
+            try { RowPanel.WatchPick(); }   // 2.1.0: Fenster zu = Zielwahl im Aura-Bereich beendet
+            catch (Exception) { }
         }
 
         bool Tick()

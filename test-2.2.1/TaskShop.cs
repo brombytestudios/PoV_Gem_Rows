@@ -57,7 +57,8 @@ public static partial class GemRowsTest
             && UnlockShop.Title(Step.Ring3) == "Ring cell 3 · Swamp", "Shop_Titles (" + UnlockShop.Title(Step.Col5) + ")");
 
         // Aura-Ueberschrift: belegte / offene Aura-Plaetze und Aufschlag der eingeschalteten
-        Ok(UnlockShop.AuraCaption(3, 4, 3, 0.10f) == "3 / 4 open · reserve +20 %" && UnlockShop.AuraCaption(0, 0, 0, 0.10f) == "0 / 0 open",
+        // 2.2.1: dazu die Zahl der eingeschalteten ("3 on"), nur wenn eine Aura liegt
+        Ok(UnlockShop.AuraCaption(3, 4, 3, 0.10f) == "3 / 4 open · 3 on · reserve +20 %" && UnlockShop.AuraCaption(0, 0, 0, 0.10f) == "0 / 0 open",
             "Shop_AuraCaption (" + UnlockShop.AuraCaption(3, 4, 3, 0.10f) + ")");
     }
 }

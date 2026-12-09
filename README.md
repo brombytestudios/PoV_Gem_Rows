@@ -1,23 +1,26 @@
 ![PoV Gem Rows](https://cdn.hexium.gg/upload/3533/images/375465a09128948c20679066.png)
 
-# PoV Gem Rows (PoV 7 temporary)
+# PoV Gem Rows
 
 > **Unofficial sub mod** by Valheim_Senfdeckel. It is not part of Path of Valheiman and is not made, supported or endorsed by treextr or by the authors of the other mods it works with.
 
-> **Temporary package for Path of Valheiman 7 (beta).** PoV 7 is not on Hexium yet, so this package lists no PoV dependency: install **Path of Valheiman 7.3.0** yourself. This package exists until PoV 7 is released.
+> **For Path of Valheiman 7 (7.5.1).** PoV 7 is not on Hexium yet, so this package lists no PoV dependency: install **Path of Valheiman 7.5.1** yourself.
+>
+> **Replaces "PoV Gem Rows (PoV 7 temporary)"** (`PoV_Gem_Rows_PoV_7_temporary`, no longer listed). It is the same plugin (same ID `senfdeckel.povgemrows`, same config file, same character data), so your settings and your rows carry over. Remove the old package first; never install both.
 
-Unofficial add-on for **Path of Valheiman 7.3.0**: replaces PoV's hex skill board with clear gem rows. PoV's own gem rules (what fits where, levels, costs) stay in charge; only the layout, the unlocking and the rules of the aura area change.
+Unofficial add-on for **Path of Valheiman 7.5.1**: replaces PoV's hex skill board with clear gem rows. PoV's own gem rules (what fits where, levels, costs) stay in charge; only the layout, the unlocking and the rules of the aura area change.
 
 ## Features
 
 - **Eight gem rows**, each with one main socket and six support sockets. Rows 1 to 6 have their main socket open from the start.
-- **Aura area:** six aura sockets and six support sockets. Auras go only there. Each additional active aura raises the Eitr reserve of all auras there by 10% (configurable).
+- **Aura area:** six aura sockets and six support sockets. Auras go only there. Each additional active aura raises the Eitr reserve of all auras there by 10% (configurable). The heading shows how many auras are on; "Active · N eitr" counts only the auras that work, the same number as PoV's "Reserved eitr".
 - **Aura targets:** by default every support in the aura area works on every aura there. Left-click a support to pick its auras: a click on an aura switches it on or off for that support, a click on the support ends the choice. The choice stays with the gem and is saved per character. Coloured marks under each aura show which supports work on it. Two supports, Following Wind and Battle Hymn (PoV Gem Extensions), support only one aura; a click moves their target.
-- **Unlocking per biome:** a bar above the rows shows six brand icons (one per biome; each opens a support column in all rows and an aura column) and ring cells 3 to 6 (with PoV Ring Cells); rows 7 and 8 open by clicking one of their locked sockets. Each opens a cost window: required character level and items (trophy, brand, material) with what you have, and an "Unlock" button that works once everything is there. Items are used up. With PoV's "From Nearby Chests" talent, chests in range count too. A partial payment never unlocks; anything taken is given back. PoV's chisels do not open these sockets.
+- **Clicks as in PoV 7.5.1:** right-click switches auras, meta gems and effect inputs on or off; any other gem goes from its row into the gem inventory. Ctrl+click moves any gem into the gem inventory (into the bag if it is full). Left-click takes a gem on the cursor. **Newly placed auras start switched off:** right-click them to switch them on.
+- **Unlocking per biome:** a bar above the rows shows six brand icons (one per biome; each opens a support column in all rows and an aura column) and ring cells 3 to 6 (with PoV Ring Cells); rows 7 and 8 open by clicking one of their locked sockets. Each opens a cost window: required character level and items (trophy, brand, material) with what you have, and an "Unlock" button that works once everything is there. Items are used up. With PoV's "From Nearby Chests" talent, chests in range count too. A partial payment never unlocks; anything taken is given back. PoV's chisels do not open these sockets (PoV 7.5 removes chisels altogether).
 - **Gem inventory** with 48 slots for loose gems (four rows of twelve); gems granted by your gear keep their own cells.
-- **Hotbar sockets of PoV 7.2 and later:** drag a gem from a row onto a hotbar socket to bind it; the gem stays in its row. PoV's sockets take only skills of the main attack. A skill on another key (for example Fan of Knives on the alternative attack) needs no socket and works from its row; released over a socket it stays where it is and a message says why. A gem in the gem inventory has to go into a row first.
+- **Skill buttons of PoV 7.5.1:** PoV's three skill buttons (Attack, Alternative attack, Right mouse button) sit centred in their own line between the aura area and the gem inventory. A skill works only when it is on a button. Click a button and pick from the list, or drag a gem from a row onto it; the gem stays in its row. A gem in the gem inventory does not work and does not go on a button (a message says so). A bound gem that goes into the gem inventory keeps its button and works again once it is back in a row.
 - **DPS display:** total DPS of all your hits, and per row for the hits that can be assigned to it.
-- Works with PoV's own skill window and with the SeneaL PoV Bridge window.
+- Works with PoV's own skill window and with the SeneaL PoV Bridge window. There the whole gem window stays above the Bridge's tab bar; on small screens (for example 1920 × 1080 with a large interface scale) rows and slots get smaller instead of being cut off.
 
 ## Screenshots
 
@@ -25,13 +28,15 @@ The gem window (taken with 2.1.1; 2.1.2 and 2.1.3 have the same layout, 2.1.3 on
 
 ![Gem window of PoV Gem Rows](https://cdn.hexium.gg/upload/3533/images/355a4061faf7d063f039f208.jpg)
 
+*This picture shows version 2.1.1, before PoV 7.5.1. Version 2.2.1 looks different: the three skill buttons have their own line between the aura area and the gem inventory, and the aura heading shows how many auras are on. There is no picture of 2.2.1 yet.*
+
 ## Installation
 
-Install with a mod manager (for example Gale), or put the DLL into `BepInEx/plugins/Valheim_Senfdeckel-PoV_Gem_Rows_PoV_7_temporary/`.
+Install with a mod manager (for example Gale), or put the DLL into `BepInEx/plugins/Valheim_Senfdeckel-PoV_Gem_Rows/`.
 
 **Install on the server and on every player, in the same version.** Unlock costs and the aura reserve come from the server (Jötunn, admin only).
 
-**Updating to PoV 7.3.0:** install this version together with PoV 7.3.0. PoV 7.3.0 turns the gem Carrion Feast into the aura Murder. If it sat in the main socket of a row, it leaves the row on the first load and goes into the gem inventory (the bag if that is full, never the ground); the supports of the row stay. Versions before 2.0.6 switch themselves off under PoV 7.2.1, which has the same effect as `Enabled = false` (see Configuration); we did not check them under 7.3.0.
+**Updating to PoV 7.5.1:** install this version together with PoV 7.5.1. Your rows, the gem inventory, your unlocks and your aura targets stay; the saved data has the same format as in 2.1.3. PoV 7.5.1 clears all hotbar binds on the first login: put your skills on the three skill buttons again; a skill without a button does nothing. Gem Rows 2.1.3 and older do not fit PoV 7.5.1 (see Compatibility).
 
 **One-time move, no way back:** on the first load, every gem of your old board goes into the gem inventory (more go into extra rows), granted gems into their own cells, and the chisels of old rows come back to you (bag, backpack, otherwise PoV's delivery queue; never the ground). Going back to PoV's hex board or an older version is not supported. **Back up your characters before installing.**
 
@@ -48,15 +53,15 @@ Install with a mod manager (for example Gale), or put the DLL into `BepInEx/plug
 
 ## Compatibility
 
-- Requires Path of Valheiman 7 (beta) and Jötunn. This version is made for PoV **7.3.0**. The same file also runs under PoV 7.2.1: its offline tests pass against PoV 7.3.0, 7.2.1, 7.1.2 and 7.0.2 (516, 511, 506 and 482 cases, none failed), but 2.1.3 has been started in the game only under 7.3.0. Version 2.1.2 also passes its offline tests against PoV 7.3.0; in the game we ran only 2.1.3 there. If PoV does not fit, the mod switches itself off with a warning in the log and PoV's hex board stays. Works with PoV Ring Cells 2.x (ring cells 3 to 6). PoV Gem Extensions is optional; its auras go into the aura area. Under PoV 7.3.0 use PoV Gem Extensions 2.3.5 or newer.
-- Version 2.1.3 is in regular play on our server since 2026-12-07 (PoV 7.3.0). Before that it was checked on 2026-12-07 under PoV 7.3.0: it loads on a local dedicated test server. A scripted test client in a local world (SeneaL PoV Bridge window) passed 68 of 70 checks: all checks for the hotbar sockets (messages, the gem stays, no gem lost, none on the ground) and all checks for Carrion Feast (read as Murder, leaves its row on load, lies in the gem inventory, nothing on the ground; done with a staged gem, the message on screen was not checked). The two failed checks belong to PoV's first gem lesson (see Known issues). The server operator also went through a list by hand in a test client on the test server, with these two points for this mod: drag Fan of Knives onto a hotbar socket, right-click a bound socket. No problems were reported. Not part of these runs: PoV's own skill window, buying an unlock, a second player, gamepad, a real character that carries Carrion Feast, a full first gem lesson.
-- Versions 2.1.1 and 2.1.2 were checked with automated runs under PoV 7.2.1 (2.1.1: window layout, hotbar sockets and aura targets, 100 of 100 checks; 2.1.2: one-aura rule, 41 of 42 checks, Battle Hymn could not be placed for lack of Eitr, so its rule is covered by the offline tests only). 2.1.2 was in regular play on our server on 2026-12-07 under PoV 7.2.1, until the change to PoV 7.3.0.
-- Version 2.0.4 went into regular play on our server under PoV 7.0.2 on 2026-12-05. The move of old boards, unlocking with chests and the window were checked in our playtests of 2.0.x.
+- Requires Path of Valheiman 7 and Jötunn. This version is made for PoV **7.5.1** only. **Never use Gem Rows below 2.2.1 with PoV 7.5.1:** 2.1.3 loads there, but (read from the code) auras, meta gems and effect inputs cannot be switched in the gem window, and PoV's skill buttons cover the unlock bar; in 2.2.0 the tab bar of the SeneaL PoV Bridge covered part of the gem inventory. The offline tests of 2.2.1 pass against PoV 7.5.1 (569 cases, none failed); against PoV 7.5.0 three cases fail, as expected. Older PoV versions were not checked with 2.2.x. If PoV does not fit, the mod switches itself off with a warning in the log and PoV's hex board stays. Works with PoV Ring Cells 2.0.2 (ring cells 3 to 6). PoV Gem Extensions is optional; its auras go into the aura area. Under PoV 7.5.1 use PoV Gem Extensions 2.4.5 or newer.
+- Version 2.2.1 is in regular play on our server since 2026-12-09 (our Version 3.0.0, PoV 7.5.1). Before that, on 2026-12-09, a run of the dedicated test server without players with 2.2.1: it loads with 60 patches in server mode, the log check found no errors. **2.2.1 has not been seen on screen:** its changes (window layout and Eitr count) are checked only offline.
+- The free test of the same day ran with 2.2.0, which has the same rules and the same save format as 2.2.1: one player for about 17 minutes on the test server, the client loaded 101 plugins, none failed, and the log has no error lines of our mods. In that test the window layout fault of 2.2.0 showed up; 2.2.1 fixes it. A comparison of the character before and after the test (offline) found no gem, item, level or XP lost; the gem inventory was byte for byte the same. The server run without players before it loaded 77 plugins, none failed. Not part of these runs: the automated in-game check of the new clicks and buttons, buying an unlock, a second player, gamepad, a full first gem lesson.
+- Earlier versions were in regular play on our server from 2026-12-05 until 2026-12-09: 2.0.4 under PoV 7.0.2, 2.1.2 under PoV 7.2.1 and 2.1.3 under PoV 7.3.0.
 
 ## Known issues
 
-- **PoV's first gem lesson (new characters, PoV 7.3.0):** before the first unlock this version keeps aura socket 1 and its support socket open for the two gems of the lesson and for nothing else. That rule passes the offline tests; a full lesson was never seen in the game. In our mod pack the lesson ends before its first step shows (seen in the automated run). Read from the code, not seen in the game, there are two causes outside this mod: PoV Gem Extensions ("One Uncut Gem") turns the two uncut lesson gems into its own Uncut Gems, and PoV Pockets can put them into a worn pocket; PoV then does not find them in the bag. Read from the code, the two gems stay with the character; only the guided steps are missing. After such an early end the two sockets stay drawn as open until the next load, but they take no gem (seen in the automated run).
-- **Releasing a gem next to a hotbar socket:** a gem released outside the gem window, for example on a bag cell beside a socket, still leaves its row and goes to your bag as an item without a message. That is PoV's own way of taking a gem out. This version only protects the release on the socket itself.
+- **PoV's first gem lesson (new characters, PoV 7.5.1):** PoV 7.5.1 gives the first gems at character level 5, starting with Mighty Blow and Knockback. Before Eikthyr, the first support socket of the row with the lesson skill takes only the lesson's Knockback. Until the uncut skill gem is cut, the first support sockets look open but take nothing. That rule passes the offline tests; a full lesson was never seen in the game.
+- **PoV's skill button lesson:** this version moves PoV's skill buttons into its own line. Whether the hint of PoV's button lesson points to them there, and whether that lesson ends, was not checked.
 
 ## Credits
 
@@ -65,12 +70,12 @@ Install with a mod manager (for example Gale), or put the DLL into `BepInEx/plug
 
 ## Source in this repository
 
-- `src-2.1.3`, `test-2.1.3`: the current line (2.1.3) that this page describes, built for Path of Valheiman 7.3.0. Build it with `Build-PoVGemRows-2.1.3.ps1`.
-- `src`, `test`: the earlier line (2.0.4) for Path of Valheiman 7.0.2.
+- `src-2.2.1`, `test-2.2.1`: the current line (2.2.1) that this page describes, built for Path of Valheiman 7.5.1. Build it with `Build-PoVGemRows-2.2.1.ps1`.
+- `src-2.1.3`, `test-2.1.3`: the earlier line (2.1.3) for Path of Valheiman 7.3.0.
 
 ## Download
 
-Releases are on Hexium: https://valheim.hexium.gg/mods/Valheim_Senfdeckel/PoV_Gem_Rows_PoV_7_temporary
+Releases are on Hexium: https://valheim.hexium.gg/mods/Valheim_Senfdeckel/PoV_Gem_Rows
 
 ## Building
 

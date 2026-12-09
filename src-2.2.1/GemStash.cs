@@ -230,14 +230,18 @@ namespace Senfdeckel.PoVGemRows
             IDictionary cells = Pov.CellsOf(next);
             object prev = cells.Contains(cellId) ? cells[cellId] : null;
             if (prev != null && Pov.IsGranted(Pov.DefOf(prev))) return Why("gemrows.refuse.granted", "Granted gems stay in their own cell");
+            if (prev != null && Lesson.Pinned(prev)) return Pov.Refuse(Lesson.PinnedWhy());   // 2.1.3: PoVs Lektions-Gem bleibt im Board
             if (prev != null && PovUi.CombatLocked(p)) return CombatWhy();
             cells[cellId] = inst;
             Pov.InputOf(next).Remove(cellId);
+            HashSet<string> off = Pov.OffOf(next);   // 2.2.0 (PoV 7.5.1): ein neu gelegter Gem startet eingeschaltet, wie bei PoVs Insert
+            if (off != null) off.Remove(cellId);
             string why = Pov.Validate(now, next);
             if (why != null) return why;
             s.Slots[slot] = prev == null ? "" : Pov.RawOf(prev);
             Save(p, s);
             Pov.Adopt(next);
+            if (prev != null) Buttons.OnStashed(prev);   // 2.2.0: ein gebundener Gem liegt jetzt im Gem-Inventar: Hinweis
             return null;
         }
 
@@ -256,13 +260,16 @@ namespace Senfdeckel.PoVGemRows
             else if (!TakesNew(slot)) return ExtraWhy();
             if (Pov.IsGranted(Pov.DefOf(inst)) || slot < 0 || !string.IsNullOrEmpty(s.Slots[slot])) return Pov.RemoveFromBoard(cellId);
             if (PovUi.CombatLocked(p)) return CombatWhy();
+            // 2.1.3: der Skill-Gem von PoVs erster Gem-Lektion bleibt bis zu ihrem Ende im Board (GemStarter.Pinned, wie PoVs
+            // eigenes Remove); im Gem-Inventar saehe PoV ihn sonst als verloren an und beendete die Lektion
+            if (Lesson.Pinned(inst)) return Pov.Refuse(Lesson.PinnedWhy());
             object next = Pov.Copy(now);
             Pov.CellsOf(next).Remove(cellId);
-            Pov.InputOf(next).Remove(cellId);
-            Pov.OnOf(next).Remove(cellId);
+            Pov.ClearSwitches(next, cellId);   // Input, On und (2.2.0, PoV 7.5.1) Off des Platzes
             s.Slots[slot] = Pov.RawOf(inst);
             Save(p, s);   // erst das Inventar, dann das Board: ein Absturz dazwischen verdoppelt hoechstens, verliert nichts
             Pov.Adopt(next);
+            Buttons.OnStashed(inst);   // 2.2.0: ein gebundener Gem liegt jetzt im Gem-Inventar: Hinweis
             return null;
         }
     }

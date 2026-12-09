@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2.1 (2026-12-09)
+- For Path of Valheiman 7.5.1 only. First version of this main package; it replaces "PoV Gem Rows (PoV 7 temporary)" (same plugin, remove the old package first, never install both).
+- Skill buttons in their own line: the three buttons (Attack, Alternative attack, Right mouse button) sit centred in their own line between the aura area and the gem inventory. The heading "GEM INVENTORY" stands alone again; nothing runs into each other.
+- The whole window ends above the tab bar of the SeneaL PoV Bridge (Appearance / Skill gem / Skills / Stats / CLOSE), with all rows of the gem inventory and "Total DPS". In 2.2.0 the tab bar covered rows 3 and 4 of the gem inventory. On small screens (for example 1920 × 1080 with a large interface scale) rows and slots get smaller instead of being cut off.
+- Eitr in the aura area: "Active · N eitr" counts only auras that work (not switched off, not paused for lack of Eitr), the same number as PoV's "Reserved eitr". Before, switched-off auras were counted too. The heading also shows how many auras are on, for example "AURAS 6 / 6 open · 5 on · reserve +40 %".
+- Nothing else changes; the Eitr reserve itself is unchanged. Server and players still need the same version.
+
+## 2.2.0 (2026-12-09)
+- For Path of Valheiman 7.5.1. Version 2.1.3 does not fit PoV 7.5.1. Not released on Hexium; 2.2.1 followed the same day.
+- Skill buttons: PoV 7.5.1 replaces the hotbar sockets with three skill buttons (Attack, Alternative attack, Right mouse button). In the gem window they sit at the right of the line above the gem inventory. A skill works only when it is on a button. Bind it by clicking the button (list) or by dragging a gem from a row onto the button.
+- Clicks as in PoV: right-click switches auras on or off, switches meta gems on or off and changes effect inputs. Any other gem goes into the gem inventory on a right-click. Ctrl+click moves any gem into the gem inventory. Left-click takes a gem on the cursor.
+- Gems in the gem inventory do not work and do not go on a button; a message says "Only a gem in a row works on a skill button: place it in a row first". A bound gem that goes into the gem inventory keeps its button and works again once it is back in a row.
+- First gem lesson (Mighty Blow and Knockback): before Eikthyr, the first support socket of the row with the lesson skill takes only the lesson's Knockback. Until the uncut skill gem is cut, the first support sockets look open but take nothing.
+- The help line and the tooltips describe the new clicks; the hint "needs no hotbar socket" is gone.
+
 ## 2.1.3 (2026-12-07)
 - For Path of Valheiman 7.3.0. The same file still runs under PoV 7.2.1.
 - Hotbar sockets: a gem released over a hotbar socket that does not take it stays where it is. Before, it left its row and went to your bag as an item without a message.

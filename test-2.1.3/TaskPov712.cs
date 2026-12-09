@@ -46,6 +46,13 @@ public static partial class GemRowsTest
         { "PassiveTree.Gems.HotbarBindView::Take", "1/0/0" },
     };
 
+    // 08.12.2026 (Bindungsnachweis PoV 7.4.0): PoV 7.4.0 liest GemBoard.Cells zusaetzlich in SummonBoardLink.Keeps (Beschwoerungen
+    // enden, wenn ihr Gem das Board verlaesst). Den Typ gibt es erst ab 7.4.0; gegen 7.3.0 und aelter bleibt die Liste wie bisher.
+    static readonly Dictionary<string, string> New740 = new Dictionary<string, string>
+    {
+        { "PassiveTree.Gems.SummonBoardLink::Keeps", "1/0/0" },
+    };
+
     static string NormName(string s) { return System.Text.RegularExpressions.Regex.Replace(s.Replace('+', '/'), @"d__\d+", "d__#"); }
 
     /// <summary>Cecil-Fassung von Rows.FindReaders mit Zaehlung je Methode.</summary>
@@ -90,13 +97,15 @@ public static partial class GemRowsTest
         var mod = Mono.Cecil.ModuleDefinition.ReadModule(argPov, new Mono.Cecil.ReaderParameters { ReadingMode = Mono.Cecil.ReadingMode.Deferred });
         bool v71 = mod.GetType("PassiveTree.Gems.HotbarBinds") != null;
         bool v72 = v71 && mod.GetType("PassiveTree.Gems.HotbarBindView").Methods.Any(m => m.Name == "Take");
-        System.Console.WriteLine("  PoV-Stand: " + (v72 ? "mit Hotbar-Sockeln (7.2+)" : v71 ? "mit Hotbar-Binds (7.1.1+)" : "ohne Hotbar-Binds (bis 7.1.0)"));
+        bool v74 = v72 && mod.GetType("PassiveTree.Gems.SummonBoardLink") != null;
+        System.Console.WriteLine("  PoV-Stand: " + (v74 ? "mit SummonBoardLink (7.4+)" : v72 ? "mit Hotbar-Sockeln (7.2+)" : v71 ? "mit Hotbar-Binds (7.1.1+)" : "ohne Hotbar-Binds (bis 7.1.0)"));
 
         // ---- 1. Reihen-Transpiler ----
         Dictionary<string, int[]> cecil = CecilReaders(mod);
         var expect = new Dictionary<string, string>(Readers702);
         if (v71) foreach (var kv in New712) expect[kv.Key] = kv.Value;
         if (v72) foreach (var kv in New721) expect[kv.Key] = kv.Value;
+        if (v74) foreach (var kv in New740) expect[kv.Key] = kv.Value;
         var wrong = new List<string>();
         foreach (var kv in expect) { int[] c; if (!cecil.TryGetValue(kv.Key, out c)) wrong.Add("fehlt " + kv.Key); else if (Counts(c) != kv.Value) wrong.Add(kv.Key + " " + Counts(c) + " statt " + kv.Value); }
         foreach (var kv in cecil) if (!expect.ContainsKey(kv.Key)) wrong.Add("neu " + kv.Key + " " + Counts(kv.Value));

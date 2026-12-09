@@ -26,6 +26,9 @@ namespace Senfdeckel.PoVGemRows
             n += DpsMeter.Install(h);
             n += RowPanel.Install(h);
             n += ChestDraw.Install(h);
+            n += Buttons.Install(h);      // 2.2.0: PoVs Skill-Buttons (PoV 7.5.1; die Hotbar-Binds und -Sockel bis 7.4 gibt es nicht mehr), nie Abbruch
+            n += RowHints.Install(h);     // 2.1.3/2.2.0: Kopfzeile und Tooltip-Zeilen (Rechtsklick), nie Abbruch
+            n += Lesson.Install(h);       // 2.1.3/2.2.0: PoVs erste Gem-Lektion (Sonderregel vor Eikthyr), nie Abbruch
             return n;
         }
 

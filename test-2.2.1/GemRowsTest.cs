@@ -41,6 +41,12 @@ public static partial class GemRowsTest
         BepInEx.Logging.Logger.Listeners.Add(new ConsoleListener());
         BepInEx.Logging.Logger.Sources.Add(PoVGemRowsPlugin.log);
 
+        // 2.2.0: Fassung der geladenen PoV-DLL (Plugin.VERSION per Cecil). Gem Rows 2.2.0 ist nur fuer PoV 7.5.1; Tests mit
+        // PoV-IL haben dafuer eigene Erwartungen (V751), gegen andere Fassungen pruefen sie wie bisher (Kontrolle).
+        PovVer = ReadPovVersion(args[1]);
+        System.Console.WriteLine("PoV-Fassung (Plugin.VERSION per Cecil): " + (PovVer ?? "keine (keine PoV-DLL?)"));
+        Ok(V751, "Suite_PovIs751 (Gem Rows 2.2.0 nur fuer PoV 7.5.1; geladen: " + (PovVer ?? "keine PoV") + ")");
+
         System.Console.WriteLine("Aufgabe 1");
         string missing = Pov.Bind();
         Ok(missing == null, "Bind_FindsEverythingOnPov701" + (missing == null ? "" : ": fehlt " + missing));
@@ -58,6 +64,24 @@ public static partial class GemRowsTest
     }
 
     static partial void RunMore();
+
+    /// <summary>2.2.0: Fassung der geladenen PoV-DLL (PassiveTree.Plugin.VERSION, Konstante), null = keine PoV-DLL.</summary>
+    internal static string PovVer;
+    internal static bool V751 { get { return PovVer == "7.5.1"; } }
+
+    static string ReadPovVersion(string path)
+    {
+        try
+        {
+            var mod = Mono.Cecil.ModuleDefinition.ReadModule(path, new Mono.Cecil.ReaderParameters { ReadingMode = Mono.Cecil.ReadingMode.Deferred });
+            Mono.Cecil.TypeDefinition t = mod.GetType("PassiveTree.Plugin");
+            if (t == null) return null;
+            foreach (Mono.Cecil.FieldDefinition f in t.Fields)
+                if (f.Name == "VERSION" && f.HasConstant) return f.Constant as string;
+            return null;
+        }
+        catch (Exception) { return null; }
+    }
 
     static int Done()
     {
@@ -101,7 +125,36 @@ static class Offline
         // GemCatalog laedt offline nicht (statischer Konstruktor, laeuft schon beim Patchen von Find): GemInstance.Parse
         // liest offline die Test-Gems, sonst wie PoV (Id~Iid~Rank~Rev, unbekannte Id = null).
         h.Patch(AccessTools.Method(Pov.GemInstanceType, "Parse", new[] { typeof(string) }), new HarmonyMethod(typeof(Offline).GetMethod("ParsePrefix", GemRowsTest.S)));
+        // PoV 7.1.x: GemBoard.Resolve ruft ItemGrants.Awake(b) und ItemGrants.Dormant(g, awake). ItemGrants hat seit 7.1.x statische
+        // Felder vom Typ Player/ItemData und laedt ausserhalb von Unity nicht (TypeLoadException beim ersten Resolve). Offline gibt es
+        // keine Hand-Items: Awake -> leer, Dormant -> null (wie ohne verleihende Items). Unter 7.0.2 findet der Transpiler nichts.
+        h.Patch(AccessTools.Method(Pov.GemBoardType, "Resolve"), transpiler: new HarmonyMethod(typeof(Offline).GetMethod("NoHandsTranspiler", GemRowsTest.S)));
     }
+
+    internal static int noHandsSites;
+
+    static IEnumerable<CodeInstruction> NoHandsTranspiler(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (CodeInstruction ci in instructions)
+        {
+            var m = ci.operand as MethodInfo;
+            string stub = null;
+            if (m != null && ci.opcode == System.Reflection.Emit.OpCodes.Call && m.DeclaringType != null && m.DeclaringType.FullName == "PassiveTree.Gems.ItemGrants")
+            {
+                if (m.Name == "Awake" && m.GetParameters().Length == 1) stub = "AwakeStub";
+                else if (m.Name == "Dormant" && m.GetParameters().Length == 2) stub = "DormantStub";
+            }
+            if (stub == null) { yield return ci; continue; }
+            noHandsSites++;
+            var r = new CodeInstruction(System.Reflection.Emit.OpCodes.Call, typeof(Offline).GetMethod(stub, GemRowsTest.S));
+            r.labels.AddRange(ci.labels);
+            r.blocks.AddRange(ci.blocks);
+            yield return r;
+        }
+    }
+
+    static Dictionary<string, string> AwakeStub(object b) { return new Dictionary<string, string>(); }
+    static string DormantStub(object g, Dictionary<string, string> awake) { return null; }
 
     static bool NoModsPrefix(ref object __result) { __result = Activator.CreateInstance(AccessTools.TypeByName("PassiveTree.Gems.SupportMods"), true); return false; }
 

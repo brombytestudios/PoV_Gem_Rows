@@ -14,6 +14,8 @@ public static partial class GemRowsTest
     static partial void RunMore()
     {
         MakeFixtures();
+        // 2.2.1: GEMROWS_ONLY=221 = nur die neuen Tests (Gegenprobe gegen die DLL von 2.2.0, Build -Gegenprobe220)
+        if (Environment.GetEnvironmentVariable("GEMROWS_ONLY") == "221") { TaskV221(); return; }
         Task2();
         Task3();
         Task4();
@@ -30,6 +32,9 @@ public static partial class GemRowsTest
         TaskSize();
         TaskGrid();
         TaskAuraCost();
+        TaskAuraTargets();   // 2.1.0: Ziele je Support im Aura-Bereich
+        TaskSingleTarget();   // 2.1.2: Battle Hymn und Following Wind unterstuetzen nur eine Aura
+        TaskGrid12();   // 2.1.1: Sockel groesser, Gem-Inventar 12 x 4
         TaskReset();
         TaskMirror();
         TaskConfig();
@@ -37,6 +42,13 @@ public static partial class GemRowsTest
         TaskShop();
         TaskChests(argPov, argManaged);
         TaskDesignA();
+        TaskPov712();   // 2.0.5: PoV 7.1.2 (Transpiler-Stellen, Patch-Ziele, Hotbar-Binds, Lektionen)
+        TaskPov721();   // 2.0.6: PoV 7.2.1 (GemCast.Build, Hotbar-Sockel, Speichern, SeneaL-Bridge 4.8.2)
+        TaskHints();    // 2.1.3: Hinweistexte (Rechtsklick legt ins Gem-Inventar) und Meldung am Hotbar-Sockel
+        TaskLesson();   // 2.1.3 fuer PoV 7.3.0: erste Gem-Lektion, Gem-Karte, Reserve, Murder
+        TaskV220();     // 2.2.0 fuer PoV 7.5.1: Klickwege, Skill-Buttons, Off, Anordnung mit Buttons
+        TaskLesson751(); // 2.2.0 fuer PoV 7.5.1: Lektion mit Knockback (Sonderregel)
+        TaskV221();     // 2.2.1: Layout (Buttons eigene Zeile, Bridge-Ablage-Zuschlag, kleine Leinwaende), Eitr-Anzeige
     }
 
     static Type T(string n) { return pov.GetType(n, true); }
@@ -55,7 +67,8 @@ public static partial class GemRowsTest
         t.GetField("Id").SetValue(d, id);
         t.GetField("Name").SetValue(d, id);
         t.GetField("Role").SetValue(d, Enum.ToObject(t.GetField("Role").FieldType, role));
-        t.GetField("Tags").SetValue(d, Enum.ToObject(t.GetField("Tags").FieldType, tags));
+        // Pruefung PoV 7.3.0 (07.12.2026): GemDef.Tags ist dort eine Property (Feld OwnTags, Getter = GemTagRows.Of(OwnTags)); bis 7.2.1 ein Feld.
+        { FieldInfo ft = t.GetField("Tags") ?? t.GetField("OwnTags"); ft.SetValue(d, Enum.ToObject(ft.FieldType, tags)); }
         t.GetField("Provides").SetValue(d, Enum.ToObject(t.GetField("Provides").FieldType, provides));
         t.GetField("Accepts").SetValue(d, Enum.ToObject(t.GetField("Accepts").FieldType, accepts));
         t.GetField("Meta").SetValue(d, meta);

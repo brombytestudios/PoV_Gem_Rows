@@ -111,13 +111,16 @@ namespace Senfdeckel.PoVGemRows
                 : null;
         }
 
-        static void ValidatePostfix(object next, ref string __result)
+        static void ValidatePostfix(object __0, object next, ref string __result)
         {
             if (__result != null || next == null) return;
             string blocked = Blocked();
             if (blocked != null) { __result = Pov.Refuse(blocked); return; }
             string key = Check(Pov.CellsOf(next));
-            if (key != null) __result = Pov.Refuse(Text(key));
+            if (key != null) { __result = Pov.Refuse(Text(key)); return; }
+            // 2.1.3: die zwei Plaetze der ersten Gem-Lektion nehmen vor dem ersten Spalten-Schritt nur die Lektions-Gems
+            string lesson = Lesson.Why(__0, next);
+            if (lesson != null) __result = Pov.Refuse(lesson);
         }
 
         public static int Install(Harmony h)

@@ -98,6 +98,8 @@ namespace Senfdeckel.PoVGemRows
         public static string AuraCaption(int placed, int open, int on, float pct)
         {
             string s = placed + " / " + open + " " + Pov.L("gemrows.aura.open", "open");
+            // 2.2.1 (Spieltest 09.12.): wie viele davon eingeschaltet sind; der Aufschlag haengt an dieser Zahl
+            if (placed > 0) s += " · " + string.Format(Pov.L("gemrows.aura.on", "{0} on"), on);
             float f = AuraCost.Factor(on, pct);
             if (f > 1.0001f) s += " · " + string.Format(Pov.L("gemrows.aura.reserve", "reserve +{0} %"), (int)Math.Round((f - 1f) * 100f));
             return s;
@@ -377,7 +379,7 @@ namespace Senfdeckel.PoVGemRows
             if (now != null)
             {
                 object next = Pov.Copy(now);
-                Unlocks.Mirror(next, u);
+                Unlocks.Mirror(next, u, Lesson.OpenCells(u, p, next));   // 2.1.3: die Plaetze der ersten Gem-Lektion bleiben, wie sie sind
                 Pov.Adopt(next);
             }
             tipCache.Clear();

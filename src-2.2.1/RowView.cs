@@ -89,6 +89,29 @@ namespace Senfdeckel.PoVGemRows
             return sum;
         }
 
+        /// <summary>2.2.1: reserviertes Eitr des Aura-Bereichs wie PoVs Scheme.Reserved - nur Aura-Plaetze, die wirken (nicht
+        /// ausgeschaltet = Zustand 2, nicht mangels Eitr ausgesetzt = 3), ueber der Kapazitaet (5) 0 wie bei Reserve. Bis 2.2.0
+        /// zaehlte "Active · N eitr" Node.Reserve aller sechs Plaetze (Spieltest 09.12.: 386 statt PoVs 271).</summary>
+        public static float AuraReserve(IDictionary nodes)
+        {
+            float sum = 0f;
+            if (nodes == null) return sum;
+            foreach (DictionaryEntry e in nodes)
+            {
+                if (e.Value != null && Pov.NodeState(e.Value) == 5) return 0f;
+            }
+            for (int k = 0; k < Rows.AuraCount; k++)
+            {
+                string id = Rows.AuraId(k);
+                object n = nodes.Contains(id) ? nodes[id] : null;
+                if (n == null) continue;
+                int st = Pov.NodeState(n);
+                if (st == 2 || st == 3) continue;
+                sum += Pov.NodeReserve(n);
+            }
+            return sum;
+        }
+
         public static string Kind(object def) { return Pov.RoleLabel(def); }
 
         /// <summary>Trifft der Gem selbst? (sonst bleibt die DPS-Spalte ohne Treffer leer statt "–")</summary>

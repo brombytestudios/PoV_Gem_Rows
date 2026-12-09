@@ -120,6 +120,7 @@ namespace Senfdeckel.PoVGemRows
                 Pov.UnlockedOf(b).Clear();     // die Reihen-Startzellen traegt PoVs Parse beim Laden selbst ein
                 Pov.InputOf(b).Clear();
                 Pov.OnOf(b).Clear();
+                if (Pov.OffOf(b) != null) Pov.OffOf(b).Clear();   // 2.2.0 (PoV 7.5.1)
                 res.NewBoard = Pov.SerializeBoard(b);
             }
             finally
@@ -179,6 +180,7 @@ namespace Senfdeckel.PoVGemRows
             Pov.UnlockedOf(b).RemoveWhere(id => IsRowStyleId(id) || Rows.IsBoardCell(id));
             Pov.InputOf(b).Clear();
             Pov.OnOf(b).Clear();
+            if (Pov.OffOf(b) != null) Pov.OffOf(b).Clear();   // 2.2.0 (PoV 7.5.1)
             foreach (string g in BoardGems(raw))
             {
                 object inst = null;
@@ -299,6 +301,8 @@ namespace Senfdeckel.PoVGemRows
             foreach (DictionaryEntry e in input) if (id.Equals(e.Value)) feeds.Add(e.Key);
             foreach (object k in feeds) input.Remove(k);
             Pov.OnOf(board).Remove(id);
+            HashSet<string> off = Pov.OffOf(board);   // 2.2.0 (PoV 7.5.1): auch Off
+            if (off != null) off.Remove(id);
         }
 
         static void Evict(object board, string id, List<string> evicted)
@@ -485,7 +489,10 @@ namespace Senfdeckel.PoVGemRows
             // fehlen im Speicher). Nichts davon ins Profil schreiben, der naechste Start versucht es mit dem Alt-Stand wieder.
             if (SaveBlocked || Waiting) return;
             string ur;
-            Unlocks.Mirror(state, UnlockState.Parse(data.TryGetValue(UnlockState.Key, out ur) ? ur : null));   // 2.0.0: offene Zellen nach dem Stand
+            UnlockState us = UnlockState.Parse(data.TryGetValue(UnlockState.Key, out ur) ? ur : null);
+            // 2.0.0: offene Zellen nach dem Stand; 2.1.3: dazu die zwei Plaetze der ersten Gem-Lektion (sonst raeumte Repair die
+            // Lektions-Gems vor dem ersten Spalten-Schritt bei jedem Laden ins Gem-Inventar)
+            Unlocks.Mirror(state, us, Lesson.OpenCells(us, data, state));
             List<string> evicted = Repair(state);
             if (evicted.Count == 0) return;
             AddPending(data, 0, evicted);
